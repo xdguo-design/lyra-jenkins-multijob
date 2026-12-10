@@ -1,7 +1,24 @@
-# hip-console —— 多人 Jenkins 发布控制台
+# hip-console (lyra-jenkins-multijob) —— 多人 Jenkins 发布控制台
 
-给「一个一个点」的场景做的：打开是**项目列表**，每个项目一行、行上直接执行/暂停/继续/停止；点进项目编辑节点、参数和顺序，点「按顺序自动构建」就按你排好的阶段一个个跑。
+> 🎮 **交互式在线演示 & 可操作文档**：打开仓库中的 [`docs/index.html`](docs/index.html)（开启 GitHub Pages 后可直接在线体验拖拽编排、多阶段执行流、AI 对话构建与深浅色皮肤切换）。
+
+给「一个一个点」的场景做的：打开是**项目列表**，每个项目一行、行上直接执行/暂停/继续/停止；点进项目编辑节点、参数和顺序，点「按顺序自动构建」就按你排好的阶段一个个跑；支持**从左侧节点列表直接拖进项目**、**过滤后单独执行单节点**、**🤖 AI 多会话对话构建**、**标准 MCP Server (`mcp_server.py`)** 以及 **随系统深浅色双皮肤**。
 **多账号**：拿 Jenkins 账号直接登录，每个人只看到自己有权限的节点、自己的项目、自己的参数。
+
+## MCP 接入（`mcp_server.py`）
+
+内置零依赖 stdio MCP Server，可直接挂载到 Antigravity / Claude Desktop / Cursor 等客户端，支持列出/创建/构建维护项目、查询节点与拉取日志：
+
+```json
+{
+  "mcpServers": {
+    "hip-console": {
+      "command": "python",
+      "args": ["mcp_server.py"]
+    }
+  }
+}
+```
 
 ## 启动
 

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lyra-jenkins-multijob (hip-console) · 交互式演示与文档</title>
+<style>
+:root{
+  --bg:#0b0e14; --panel:#121722; --panel2:#181f2c; --line:#232c3d;
+  --txt:#e8edf5; --dim:#8896ab; --acc:#5b8cff; --ok:#31c48d;
+  --bad:#f05252; --warn:#f6a609; --run:#a78bfa;
+}
+html[data-theme="light"]{
+  --bg:#eef4fc; --panel:#ffffff; --panel2:#f8fafd; --line:#e2e9f2;
+  --txt:#1e293b; --dim:#64748b; --acc:#1677ff;
+  --ok:#059669; --bad:#dc2626; --warn:#d97706; --run:#7c3aed;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--txt);
+  font:13px/1.55 "JetBrains Mono","Cascadia Code",Consolas,system-ui,sans-serif;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+html[data-theme="light"] body{
+  background:linear-gradient(135deg,#eef4fc 0%,#f5f8fd 55%,#eef2fa 100%);
+}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:#334155;border-radius:999px}
+html[data-theme="light"] ::-webkit-scrollbar-thumb{background:#cbd5e1}
+
+header{
+  display:flex; align-items:center; gap:10px; padding:10px 16px;
+  background:var(--panel); border-bottom:1px solid var(--line); flex:none;
+}
+header h1{margin:0;font-size:14px;font-weight:700}
+header h1 b{color:var(--acc)}
+.pill-tag{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim);background:var(--panel2)}
+.spacer{flex:1}
+
+button,input{
+  font:inherit; color:var(--txt); background:var(--panel2);
+  border:1px solid var(--line); border-radius:6px; padding:5px 10px; outline:none;
+}
+button{cursor:pointer; transition:.15s; white-space:nowrap}
+button:hover{border-color:var(--acc); color:var(--acc)}
+button.mini{padding:3px 9px; font-size:11px}
+button.primary{background:var(--acc); border-color:var(--acc); color:#fff}
+button.primary:hover{opacity:.92; color:#fff}
+button.go{background:rgba(49,196,141,.14); border-color:rgba(49,196,141,.4); color:var(--ok)}
+button.ai{background:rgba(167,139,250,.14); border-color:rgba(167,139,250,.45); color:var(--run)}
+
+.nav-tabs{display:flex; gap:6px}
+.nav-tabs button.on{background:var(--acc); border-color:var(--acc); color:#fff}
+
+/* Demo 布局 */
+#tab-demo{flex:1; min-height:0; display:grid; grid-template-columns:320px 1fr; gap:10px; padding:10px}
+@media(max-width:900px){#tab-demo{grid-template-columns:1fr;overflow:auto}}
+.card-panel{
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  box-shadow:0 4px 18px rgba(0,0,0,.08);
+}
+.ph{padding:9px 12px; border-bottom:1px solid var(--line); background:var(--panel2);
+  font-size:11px; font-weight:700; color:var(--dim); display:flex; align-items:center; gap:8px; flex:none}
+.pb{flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden}
+
+/* 节点列表 */
+.flt{padding:8px 10px; border-bottom:1px solid var(--line); display:flex; gap:6px; flex:none}
+.flt input{flex:1; min-width:0; font-size:12px}
+#nodeList{flex:1; overflow-y:auto}
+.nd{display:flex; align-items:center; gap:7px; padding:7px 10px; border-bottom:1px solid var(--line); cursor:grab; font-size:12px}
+.nd:hover{background:rgba(91,140,255,.08)}
+.nd.dragging{opacity:.45}
+.cdot{width:7px;height:7px;border-radius:50%;flex:none}
+.cdot.ok{background:var(--ok)} .cdot.bad{background:var(--bad)} .cdot.run{background:var(--run)}
+.nd .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nd .fld{font-size:10px;color:var(--dim)}
+
+/* 右侧工作区 */
+.right-col{display:grid; grid-template-rows:1fr 190px; gap:10px; min-height:0}
+#projList{flex:1; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:8px}
+.proj-row{
+  display:flex; align-items:center; gap:10px; padding:11px 14px;
+  background:var(--panel2); border:1px solid var(--line); border-radius:10px; transition:.15s;
+}
+.proj-row:hover{border-color:var(--acc)}
+.proj-row.drop-over{outline:2px dashed var(--acc); outline-offset:-2px; background:rgba(91,140,255,.10)}
+.pj-name{font-weight:700; font-size:14px}
+.pj-meta{font-size:12px; color:var(--dim)}
+.pj-state{font-size:11px; padding:2px 9px; border-radius:999px; border:1px solid var(--line); color:var(--dim)}
+.pj-state.run{color:var(--run); border-color:var(--run); background:rgba(167,139,250,.12)}
+
+/* 执行流 */
+#flow{margin:0 12px 10px; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); display:none; flex-direction:column; gap:8px; flex:none}
+.flow-stages{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.fp-stage{display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px dashed var(--line); border-radius:8px}
+.fp-stage.act{border-color:var(--run); background:rgba(167,139,250,.1)}
+.fp-stage.done{border-color:var(--ok); background:rgba(49,196,141,.08)}
+.fp-pill{font-size:11px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--dim)}
+.fp-pill.run{border-color:var(--run); color:var(--run); font-weight:700}
+.fp-pill.ok{border-color:var(--ok); color:var(--ok)}
+.fp-pill.reuse{border-color:var(--warn); color:var(--warn)}
+
+/* 日志 */
+#log{flex:1; overflow:auto; padding:8px 12px; font-size:12px; line-height:1.55; white-space:pre-wrap}
+.l-ok{color:var(--ok)} .l-acc{color:var(--acc)} .l-warn{color:var(--warn)} .l-dim{color:var(--dim)}
+
+/* AI 抽屉 */
+#aiDrawer{
+  position:fixed; top:49px; right:0; bottom:0; width:390px; max-width:94vw; z-index:40;
+  background:var(--panel); border-left:1px solid var(--line); box-shadow:-10px 0 32px rgba(0,0,0,.22);
+  display:flex; flex-direction:column; transform:translateX(105%); transition:transform .22s ease;
+}
+#aiDrawer.open{transform:translateX(0)}
+.ai-convs{display:flex; gap:6px; padding:6px 10px; border-bottom:1px solid var(--line); overflow-x:auto; flex:none}
+.ai-conv{font-size:11px; padding:3px 9px; border-radius:6px; border:1px solid var(--line); background:var(--panel2); cursor:pointer; flex:none}
+.ai-conv.on{border-color:var(--acc); color:var(--acc)}
+#aiMsgs{flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:9px}
+.ai-msg{max-width:90%; padding:9px 11px; border-radius:10px; font-size:12px; white-space:pre-wrap}
+.ai-msg.u{align-self:flex-end; background:var(--acc); color:#fff}
+.ai-msg.a{align-self:flex-start; background:var(--panel2); border:1px solid var(--line)}
+.ai-foot{padding:10px; border-top:1px solid var(--line); display:flex; gap:8px}
+.ai-foot input{flex:1}
+
+/* 文档页 */
+#tab-docs{flex:1; overflow-y:auto; padding:24px; max-width:920px; width:100%; margin:0 auto; display:none}
+.doc-card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin-bottom:16px}
+.doc-card h2{margin:0 0 10px; font-size:16px; color:var(--acc)}
+.doc-card pre{background:var(--panel2); border:1px solid var(--line); padding:12px; border-radius:8px; overflow:auto; font-size:12px}
+.grid2{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>lyra-jenkins-multijob <b>(hip 发布控制台)</b></h1>
+  <span class="pill-tag">零侵入 Jenkins · 交互式演示</span>
+  <div class="nav-tabs">
+    <button class="mini on" data-nav="demo">🎮 在线交互演示</button>
+    <button class="mini" data-nav="docs">📖 README & MCP 接入</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="mini ai" id="btnAi">🤖 AI 对话</button>
+  <button class="mini" id="btnTheme">🌓 随系统</button>
+</header>
+
+<main id="tab-demo">
+  <div class="card-panel">
+    <div class="ph">可用节点（可过滤 · 拖到右侧项目 · 点 ▶ 单发）</div>
+    <div class="pb">
+      <div class="flt">
+        <input id="nodeFilter" placeholder="过滤节点，如 drug / 失败">
+      </div>
+      <div id="nodeList"></div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="card-panel">
+      <div class="ph">
+        <span>📦 项目列表（支持拖拽节点放入 · 串行/并行阶段执行）</span>
+        <span class="spacer"></span>
+        <button class="mini primary" id="btnNewProj">＋ 新建演示项目</button>
+      </div>
+      <div class="pb">
+        <div id="projList"></div>
+        <div id="flow">
+          <div style="font-size:12px;font-weight:700" id="flowTitle">执行流</div>
+          <div class="flow-stages" id="flowStages"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-panel">
+      <div class="ph">📜 实时执行日志</div>
+      <div id="log"></div>
+    </div>
+  </div>
+</main>
+
+<section id="tab-docs">
+  <div class="doc-card">
+    <h2>✨ 核心特性</h2>
+    <div class="grid2">
+      <div><b>1. 零侵入多账号隔离</b><br><span style="color:var(--dim)">直接用 Jenkins 账号 + API Token 登录，每个人只看到自己有权限的节点与项目配置。</span></div>
+      <div><b>2. 拖拽编排 &amp; 并行阶段</b><br><span style="color:var(--dim)">支持拖拽节点到项目、设置并行阶段（∥）、挂为「随父执行」子任务、跨项目嵌套与失败重试。</span></div>
+      <div><b>3. AI 智能构建 &amp; 对话路由</b><br><span style="color:var(--dim)">自动识别多项目间重复节点并复用构建结果；AI 对话抽屉支持多会话，聚焦「创建项目」与「构建项目」。</span></div>
+      <div><b>4. 原生 MCP Server</b><br><span style="color:var(--dim)">内置零依赖 stdio MCP Server（<code>mcp_server.py</code>），可直接挂入 Antigravity / Claude / Cursor 构建维护项目。</span></div>
+    </div>
+  </div>
+  <div class="doc-card">
+    <h2>🚀 本地启动</h2>
+    <pre>git clone https://github.com/&lt;your-name&gt;/lyra-jenkins-multijob.git
+cd lyra-jenkins-multijob
+pip install requests
+python server.py --open   # 默认 http://127.0.0.1:8899</pre>
+  </div>
+  <div class="doc-card">
+    <h2>🔌 MCP 接入配置（mcp_server.py）</h2>
+    <pre>{
+  "mcpServers": {
+    "hip-console": {
+      "command": "python",
+      "args": ["/path/to/lyra-jenkins-multijob/mcp_server.py"]
+    }
+  }
+}</pre>
+  </div>
+</section>
+
+<div id="aiDrawer">
+  <div class="ph">
+    <span>🤖 AI 构建助手（双 Skill 路由）</span>
+    <span class="spacer"></span>
+    <button class="mini" id="btnAiNew">＋ 新对话</button>
+    <button class="mini" id="btnAiClose">✕</button>
+  </div>
+  <div class="ai-convs" id="aiConvs"></div>
+  <div id="aiMsgs"></div>
+  <div class="ai-foot">
+    <input id="aiInput" placeholder="试试输入：构建 双通道药品  或  创建项目 叫 演示包含 cf-cfusion">
+    <button class="primary mini" id="btnAiSend">发送</button>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const NODES = [
+  { name: "hip-ds/cf-base-drug-all", folder: "hip-ds", status: "成功", dot: "ok" },
+  { name: "hip-dev/cf-hip-dc", folder: "hip-dev", status: "成功", dot: "ok" },
+  { name: "hip-as/cf-base-drug-as", folder: "hip-as", status: "失败", dot: "bad" },
+  { name: "000-item-backup/cf-cfusion", folder: "000-item-backup", status: "成功", dot: "ok" },
+  { name: "000-item-backup/cf-adapter-test", folder: "000-item-backup", status: "失败", dot: "bad" },
+];
+const PROJECTS = [
+  { id: "p1", name: "双通道药品", running: false, items: [
+    { name: "hip-ds/cf-base-drug-all", par: false },
+    { name: "hip-dev/cf-hip-dc", par: true },
+    { name: "hip-as/cf-base-drug-as", par: false },
+  ]},
+  { id: "p2", name: "医技预约", running: false, items: [
+    { name: "000-item-backup/cf-cfusion", par: false },
+    { name: "000-item-backup/cf-adapter-test", par: false },
+  ]},
+];
+let dragNode = null;
+
+function log(msg, cls = "") {
+  const el = $("#log"), d = document.createElement("div");
+  if (cls) d.className = cls;
+  const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  d.textContent = `[${t}] ${msg}`;
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderNodes() {
+  const kw = ($("#nodeFilter").value || "").trim().toLowerCase();
+  const list = NODES.filter(n => !kw || `${n.name} ${n.status}`.toLowerCase().includes(kw));
+  const box = $("#nodeList");
+  box.innerHTML = "";
+  list.forEach(n => {
+    const d = document.createElement("div");
+    d.className = "nd"; d.draggable = true;
+    d.innerHTML = `<span class="cdot ${n.dot}"></span><span class="nm">${n.name.split("/").pop()}</span>` +
+      `<span class="fld">${n.folder} · ${n.status}</span>` +
+      `<button class="mini go" title="单独模拟执行">▶</button>`;
+    d.ondragstart = e => { dragNode = n.name; d.classList.add("dragging"); e.dataTransfer.setData("text/plain", n.name); };
+    d.ondragend = () => { dragNode = null; d.classList.remove("dragging"); };
+    d.querySelector("button").onclick = e => { e.stopPropagation(); runSimNode(n.name); };
+    box.appendChild(d);
+  });
+}
+
+function renderProjects() {
+  const box = $("#projList");
+  box.innerHTML = "";
+  PROJECTS.forEach(p => {
+    const row = document.createElement("div");
+    row.className = "proj-row";
+    row.innerHTML = `<span class="pj-name">${p.name}</span>` +
+      `<span class="pj-meta">${p.items.length} 个节点</span>` +
+      `<span class="pj-state ${p.running ? "run" : ""}">${p.running ? "⏳ 构建中" : "空闲"}</span>` +
+      `<span class="spacer"></span>` +
+      `<button class="mini ai" ${p.running || !p.items.length ? "disabled" : ""}>🤖 智能构建</button>` +
+      `<button class="mini go" ${p.running || !p.items.length ? "disabled" : ""}>▶ 执行</button>`;
+    row.ondragover = e => { if (!dragNode) return; e.preventDefault(); row.classList.add("drop-over"); };
+    row.ondragleave = () => row.classList.remove("drop-over");
+    row.ondrop = e => {
+      if (!dragNode) return;
+      e.preventDefault(); row.classList.remove("drop-over");
+      if (p.items.some(i => i.name === dragNode)) { log(`「${dragNode}」已在「${p.name}」中`, "l-warn"); return; }
+      p.items.push({ name: dragNode, par: false });
+      log(`已将「${dragNode}」拖入项目「${p.name}」`, "l-ok");
+      renderProjects();
+    };
+    row.querySelector(".go").onclick = () => runSimProject(p, false);
+    row.querySelector(".ai").onclick = () => runSimProject(p, true);
+    box.appendChild(row);
+  });
+}
+
+async function runSimNode(name) {
+  log(`▶ 单独执行节点：${name}`, "l-acc");
+  $("#flow").style.display = "flex";
+  $("#flowTitle").textContent = `单节点：${name.split("/").pop()}`;
+  $("#flowStages").innerHTML = `<span class="fp-stage act"><span class="fp-pill run" id="fp0">${name.split("/").pop()}</span></span>`;
+  await sleep(900);
+  $("#fp0").className = "fp-pill ok";
+  $("#fp0").parentElement.className = "fp-stage done";
+  log(`✓ ${name} #42 → SUCCESS (0.9s)`, "l-ok");
+}
+
+async function runSimProject(p, smart) {
+  if (p.running || !p.items.length) return;
+  p.running = true; renderProjects();
+  const stages = [];
+  p.items.forEach((it, idx) => {
+    const obj = { ...it, idx };
+    if (it.par && stages.length) stages[stages.length - 1].push(obj);
+    else stages.push([obj]);
+  });
+  log(`━━━ [${p.name}] ${smart ? "🤖 智能构建" : "▶ 顺序执行"}：${stages.length} 阶段 / ${p.items.length} 节点 ━━━`, "l-acc");
+  $("#flow").style.display = "flex";
+  $("#flowTitle").textContent = `📦 ${p.name}`;
+  $("#flowStages").innerHTML = stages.map((stg, s) =>
+    `<span class="fp-stage" id="st${s}">${stg.map(j => `<span class="fp-pill" id="nd${j.idx}">${j.name.split("/").pop()}</span>`).join(" ∥ ")}</span>`
+  ).join(" → ");
+
+  for (let s = 0; s < stages.length; s++) {
+    $(`#st${s}`).classList.add("act");
+    stages[s].forEach(j => $(`#nd${j.idx}`).classList.add("run"));
+    await sleep(850);
+    stages[s].forEach((j, k) => {
+      const reuse = smart && s === 0 && k === 0;
+      $(`#nd${j.idx}`).className = "fp-pill " + (reuse ? "reuse" : "ok");
+      log(`${reuse ? "♻ 复用" : "✓"} [${p.name}] ${j.name} → SUCCESS`, reuse ? "l-warn" : "l-ok");
+    });
+    $(`#st${s}`).className = "fp-stage done";
+  }
+  p.running = false; renderProjects();
+  log(`━━━ [${p.name}] 构建完成 ━━━`, "l-acc");
+}
+
+/* 多会话 AI 演示 */
+const convs = [{ id: "c1", title: "新对话 1", msgs: [{ r: "a", t: "你好！当前支持两个 Skill：\n• 创建项目：创建项目 叫 演示 包含 cf-cfusion\n• 构建项目：构建 双通道药品" }] }];
+let curConv = "c1";
+function renderAi() {
+  $("#aiConvs").innerHTML = convs.map(c => `<span class="ai-conv ${c.id === curConv ? "on" : ""}" data-id="${c.id}">${c.title}</span>`).join("");
+  $("#aiConvs").querySelectorAll(".ai-conv").forEach(el => el.onclick = () => { curConv = el.dataset.id; renderAi(); });
+  const c = convs.find(x => x.id === curConv);
+  $("#aiMsgs").innerHTML = c.msgs.map(m => `<div class="ai-msg ${m.r}">${m.t}</div>`).join("");
+  $("#aiMsgs").scrollTop = 99999;
+}
+function sendAi() {
+  const txt = $("#aiInput").value.trim(); if (!txt) return;
+  $("#aiInput").value = "";
+  const c = convs.find(x => x.id === curConv);
+  c.msgs.push({ r: "u", t: txt });
+  if (c.title.startsWith("新对话")) c.title = txt.slice(0, 12);
+  let reply = "仅支持「创建项目」和「构建项目」两个 Skill。";
+  if (txt.includes("创建项目")) {
+    const name = (txt.match(/(?:叫|名为)\s*([^\s，,]+)/) || [])[1] || ("项目" + (PROJECTS.length + 1));
+    const items = NODES.filter(n => txt.includes(n.name.split("/").pop())).map(n => ({ name: n.name, par: false }));
+    PROJECTS.push({ id: "p" + Date.now(), name, running: false, items });
+    renderProjects();
+    reply = `[路由 → create_project]\n已创建项目「${name}」（${items.length} 个节点）。`;
+  } else if (txt.includes("构建") || txt.includes("执行")) {
+    const hit = PROJECTS.find(p => txt.includes(p.name));
+    if (hit) { runSimProject(hit, txt.includes("智能")); reply = `[路由 → build_project]\n已触发「${hit.name}」构建。`; }
+    else reply = "未匹配到项目，当前项目：" + PROJECTS.map(p => p.name).join("、");
+  }
+  c.msgs.push({ r: "a", t: reply });
+  renderAi();
+}
+
+/* 皮肤切换（随系统 / 浅色 / 深色） */
+const modes = ["auto", "light", "dark"], labels = { auto: "🌓 随系统", light: "☀ 浅色", dark: "🌙 深色" };
+const mq = window.matchMedia("(prefers-color-scheme: light)");
+function setTheme(m) {
+  localStorage.setItem("hip_demo_theme", m);
+  document.documentElement.setAttribute("data-theme", m === "auto" ? (mq.matches ? "light" : "dark") : m);
+  $("#btnTheme").textContent = labels[m];
+}
+setTheme(localStorage.getItem("hip_demo_theme") || "auto");
+mq.addEventListener("change", () => { if ((localStorage.getItem("hip_demo_theme") || "auto") === "auto") setTheme("auto"); });
+$("#btnTheme").onclick = () => {
+  const cur = localStorage.getItem("hip_demo_theme") || "auto";
+  setTheme(modes[(modes.indexOf(cur) + 1) % modes.length]);
+};
+
+document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-nav]").forEach(x => x.classList.toggle("on", x === b));
+  $("#tab-demo").style.display = b.dataset.nav === "demo" ? "grid" : "none";
+  $("#tab-docs").style.display = b.dataset.nav === "docs" ? "block" : "none";
+});
+$("#nodeFilter").oninput = renderNodes;
+$("#btnNewProj").onclick = () => {
+  const np = { id: "p" + Date.now(), name: "新发布项目 " + (PROJECTS.length + 1), running: false, items: [] };
+  PROJECTS.push(np); renderProjects(); log(`已新建「${np.name}」，可从左侧拖入节点`, "l-acc");
+};
+$("#btnAi").onclick = () => { $("#aiDrawer").classList.toggle("open"); renderAi(); };
+$("#btnAiClose").onclick = () => $("#aiDrawer").classList.remove("open");
+$("#btnAiNew").onclick = () => { const id = "c" + Date.now(); convs.unshift({ id, title: "新对话 " + (convs.length + 1), msgs: [{ r: "a", t: "新会话已就绪，请输入创建或构建指令。" }] }); curConv = id; renderAi(); };
+$("#btnAiSend").onclick = sendAi;
+$("#aiInput").onkeydown = e => { if (e.key === "Enter") sendAi(); };
+
+renderNodes(); renderProjects();
+log("交互式演示已就绪：试试把左侧节点拖到右侧项目，或点击「▶ 执行」 / 「🤖 AI 对话」", "l-dim");
+</script>
+</body>
+</html>
