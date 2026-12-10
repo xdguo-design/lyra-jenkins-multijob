@@ -1,0 +1,2946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hip 发布控制台</title>
+<style>
+:root{
+  --bg:#0b0e14; --panel:#121722; --panel2:#181f2c; --line:#232c3d;
+  --txt:#e8edf5; --ink:#e8edf5; --dim:#8896ab; --acc:#5b8cff; --ok:#31c48d;
+  --bad:#f05252; --warn:#f6a609; --run:#a78bfa;
+}
+*{box-sizing:border-box}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#283448;border-radius:999px}
+::-webkit-scrollbar-thumb:hover{background:#3a4b66}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg); color:var(--txt);
+  font:13px/1.55 "JetBrains Mono","Cascadia Code",Consolas,monospace;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+header{
+  display:flex; align-items:center; gap:14px; padding:10px 18px;
+  border-bottom:1px solid var(--line); background:linear-gradient(180deg,#151b28 0%,var(--panel) 100%); flex:none;
+}
+header h1{font-size:14px; font-weight:700; margin:0; letter-spacing:.4px}
+header h1 b{color:var(--acc)}
+.spacer{flex:1}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);display:inline-block}
+.dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.dot.off{background:var(--bad)}
+
+input,button,select,textarea{
+  font:inherit; color:var(--txt); background:var(--panel2);
+  border:1px solid var(--line); border-radius:5px; padding:5px 8px; outline:none;
+}
+input:focus,select:focus{border-color:var(--acc)}
+button{cursor:pointer; transition:.13s; white-space:nowrap}
+button:hover{border-color:var(--acc); color:#fff}
+button:disabled{opacity:.42; cursor:not-allowed}
+button.primary{background:#1d3a7a; border-color:#2c58b8; color:#dde8ff}
+button.primary:hover{background:#25488f}
+button.go{background:#12432f; border-color:#1f6b4d; color:#c9f5e2}
+button.go:hover{background:#175840}
+button.stop{background:#4a1c1c; border-color:#7a2b2b; color:#ffd9d9}
+button.stop.paused{background:#1d3a24; border-color:#2f7a45; color:#c9f0d4}
+button.mini{padding:2px 7px; font-size:11px; border-radius:4px}
+select.retry{max-width:74px; font-size:11px; padding:1px 3px; color:#d9a441}
+button.ghost{background:transparent; border-color:#2c3a4b; color:var(--dim)}
+
+main{flex:1; display:grid; min-height:0; overflow:hidden;
+  grid-template-columns: var(--dockcols, 360px) 6px minmax(0, 1fr);
+  grid-template-rows: minmax(0, var(--dockr1, 1.25fr)) 6px minmax(0, var(--dockr2, .75fr));
+  gap: 6px; padding: 6px;
+  background: var(--bg);
+}
+aside{ border-right:none; background:var(--panel); display:flex; flex-direction:column; min-height:0; flex:1; }
+section{display:flex; flex-direction:column; min-height:0; min-width:0; flex:1; overflow:hidden}
+/* ---------- dock 面板系统 ---------- */
+.dock-slot{ min-height:0; min-width:0; display:flex; }
+.dock-slot[data-slot="L"]{ grid-column:1; grid-row:1 / 4; }
+.dock-slot[data-slot="T"]{ grid-column:3; grid-row:1; }
+.dock-slot[data-slot="B"]{ grid-column:3; grid-row:3; }
+.dock-v{ grid-column:2; grid-row:1 / 4; border-radius:4px; background:var(--line); cursor:col-resize; transition:background .15s; }
+.dock-v:hover, .dock-v.on{ background:#2b6cb0; }
+.dock-hz{ grid-column:3; grid-row:2; border-radius:4px; background:var(--line); cursor:row-resize; transition:background .15s; }
+.dock-hz:hover, .dock-hz.on{ background:#2b6cb0; }
+.dock-panel{ flex:1; min-height:0; min-width:0; display:flex; flex-direction:column;
+  background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden;
+  box-shadow:0 4px 20px rgba(0,0,0,.28); }
+.dock-panel.drop-hint{ outline:2px dashed #2b6cb0; outline-offset:-2px; }
+.dock-h{ display:flex; align-items:center; gap:8px; padding:7px 12px; cursor:grab;
+  background:#101622; border-bottom:1px solid var(--line); user-select:none; flex:none; }
+.dock-h:active{ cursor:grabbing; }
+.dock-h.ghost{ opacity:.4; }
+.dh-t{ font-size:11px; font-weight:700; letter-spacing:1px; color:#9fb2cf; }
+.dh-f{ border:none; background:transparent; color:#8fa3bf; cursor:pointer; font-size:12px; padding:2px 6px; }
+.dh-f:hover{ color:#e6edf7; }
+.dock-b{ flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.dock-panel.fold .dock-b{ display:none; }
+.dock-panel.fold{ flex:0 0 auto; }
+.dock-panel.fold .dh-f::after{ content:""; }
+/* 窄窗口：单列堆叠，不再挤压横向内容 */
+@media (max-width: 980px){
+  main{grid-template-columns:1fr; grid-template-rows:auto auto auto; overflow-y:auto; padding:0; gap:0}
+  .dock-slot[data-slot="L"], .dock-slot[data-slot="T"], .dock-slot[data-slot="B"]{ grid-column:1; grid-row:auto; max-height:420px }
+  .dock-v, .dock-hz{ display:none }
+}
+.asec{padding:10px 12px; border-bottom:1px solid var(--line)}
+.asec h2{
+  font-size:10px; text-transform:uppercase; letter-spacing:1.2px;
+  color:var(--dim); margin:0 0 8px; font-weight:600;
+}
+.asec h2 .who{text-transform:none; letter-spacing:0; color:var(--acc)}
+.row{display:flex; gap:6px; align-items:center}
+.row + .row{margin-top:6px}
+.row input{flex:1; min-width:0}
+
+#jobList{flex:1; overflow-y:auto; padding:6px 8px 14px}
+.job{
+  display:flex; align-items:center; gap:8px; padding:7px 9px; margin-bottom:5px;
+  background:var(--panel2); border:1px solid var(--line); border-radius:6px;
+  cursor:grab; user-select:none; position:relative;
+}
+.job.dragging{opacity:.4}
+.job.over{border-color:var(--acc); box-shadow:0 -2px 0 var(--acc)}
+.job .idx{width:18px; text-align:center; color:var(--dim); font-size:11px; flex:none}
+.job .nm{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.job .st{font-size:10px; padding:1px 6px; border-radius:3px; flex:none;
+  background:#2a3140; color:var(--dim)}
+.job .st.SUCCESS{background:#0f3a2a; color:var(--ok)}
+.job .st.FAILURE{background:#3d1a1a; color:var(--bad)}
+.job .st.UNSTABLE{background:#3d3213; color:var(--warn)}
+.job .st.ABORTED{background:#332b3d; color:#c4b5fd}
+.job .st.RUNNING{background:#2a1655; color:var(--run)}
+.job .st.miss{background:#3d1a1a; color:var(--bad)}
+.job .del{opacity:0; color:var(--dim); font-size:14px; padding:0 3px}
+.job:hover .del{opacity:1}
+.job .del:hover{color:var(--bad)}
+
+/* section 样式已并入顶部布局块（min-width:620px） */
+.bar{
+  display:flex; gap:8px; align-items:center; padding:9px 14px;
+  border-bottom:1px solid var(--line); background:var(--panel); flex:none;
+}
+.chainbar{
+  display:flex; gap:10px; align-items:center; padding:8px 14px;
+  background:#12161d; border-bottom:1px solid var(--line); flex:none;
+  overflow-x:auto; white-space:nowrap;
+}
+.chainbar .t{font-size:10px; color:var(--dim); text-transform:uppercase;
+  letter-spacing:1.2px; flex:none}
+.chip{
+  display:inline-flex; align-items:center; gap:6px;
+  padding:4px 9px; border-radius:14px; background:#1d2531;
+  border:1px solid #2c3a4b; font-size:11px; cursor:grab; user-select:none;
+}
+.chip:hover{border-color:var(--acc)}
+.chip.dragging{opacity:.4}
+.chip.over{border-color:var(--acc); box-shadow:0 0 0 2px rgba(91,140,255,.3)}
+.chip .n{color:var(--txt)}
+.chip .x{color:#5f6b7e; font-size:13px; padding:0 1px}
+.chip .x:hover{color:var(--bad)}
+.chip .seq{color:var(--acc); font-size:10px; font-weight:600}
+.arrow{color:#3b4657; font-size:11px; flex:none}
+.arrow.par{color:#4cc38a; font-weight:700; font-size:13px}
+/* 添加任务：自绘下拉建议面板（挂在 body 上 fixed 定位，避免被 chainbar 的 overflow 裁剪） */
+.sugg { position: fixed; z-index: 90;
+  background: var(--panel); border: 1px solid #2b3a52; border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0,0,0,.5); max-height: 320px; overflow-y: auto; padding: 4px; }
+.sugg-item { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 6px;
+  cursor: pointer; font-size: 12px; color: var(--ink); }
+.sugg-item:hover, .sugg-item.act { background: #223146; }
+.sugg-item .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg-item .leaf { color: #7f92ad; font-size: 11px; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg-item .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.sugg-item .dot.ok { background: #34d399; } .sugg-item .dot.bad { background: #f87171; }
+.sugg-item .dot.un { background: #fbbf24; } .sugg-item .dot.run { background: #a78bfa; }
+.sugg-item .dot.off { background: #4a586e; }
+.sugg-item .dot.proj { background: #5b8cff; } .sugg-item .dot.chain { background: #d9a441; }
+.sugg-empty { padding: 8px; font-size: 12px; color: var(--dim); }
+.sugg-hint { padding: 5px 8px; font-size: 11px; color: #6b7f9c; border-top: 1px solid #26344a; margin-top: 2px; }
+/* 任务总览浮层 */
+#taskBox { max-height: 480px; overflow-y: auto; }
+#taskBox input { background: #131a24; border: 1px solid #2b3a52; border-radius: 7px;
+  padding: 5px 8px; color: var(--ink); font-size: 12px; outline: none; }
+#taskBox input:focus { border-color: #3a5a8c; }
+.tk-proj { font-size: 11px; color: #5b8cff; padding: 6px 8px 2px; letter-spacing: .5px; }
+.tk-proj i { color: #4a586e; font-style: normal; }
+.tk-row .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #2a3648; }
+.tk-row .dot.ok { background: #34d399; } .tk-row .dot.bad { background: #f87171; }
+.tk-row .dot.un { background: #fbbf24; } .tk-row .dot.run { background: #a78bfa; }
+.tk-row .dot.off { background: #4a586e; }
+/* 项目列表页（一级视图）：每行一个项目，行上直接执行/暂停/继续/停止/编辑 */
+#projList { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 12px; }
+.proj-row { display: flex; align-items: center; gap: 10px; padding: 11px 16px;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s; flex: none; }
+.proj-row:hover { border-color: #3b598a; background: #1c2434; box-shadow: 0 2px 10px rgba(0,0,0,.22); }
+.proj-row .pj-name { font-size: 14px; font-weight: 600; color: var(--txt); }
+.proj-row .pj-meta { font-size: 12px; color: var(--dim); }
+.proj-row .pj-state { font-size: 11px; padding: 2px 10px; border-radius: 999px; border: 1px solid #2b3a52; color: #8fa3bf; background: rgba(17,24,39,.5); }
+.proj-row .pj-state.run { color: #c4b5fd; border-color: #7c5dfa; background: rgba(139,92,246,.14); }
+.proj-row .pj-state.pz { color: #fbd38d; border-color: #a8842b; background: rgba(251,191,36,.1); }
+.proj-row .pj-sp { flex: 1; }
+.proj-row .mini { font-size: 12px; padding: 4px 10px; border-radius: 6px; }
+.proj-row .mini.go { background: #113a2b; border-color: #26734d; color: #c9f5e2; }
+.proj-row .mini.go:hover:not(:disabled) { background: #164e39; border-color: #34a06b; }
+.proj-row .mini.go:disabled { opacity: .35; cursor: not-allowed; }
+.proj-head { display: flex; align-items: center; gap: 8px; padding: 10px 0 8px; margin: 0 0 2px;
+  position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.proj-head .t { font-size: 11px; font-weight: 700; color: #6fa3ff; letter-spacing: 1.2px; text-transform: uppercase; }
+/* edit-only：仅项目编辑视图显示；列表页用 data-hide 强制隐藏（压过内联 display） */
+.edit-only[data-hide] { display: none !important; }
+.bar .t{font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:1px}
+#log{flex:1; min-height:0; overflow:auto; padding:10px 14px; white-space:pre-wrap;
+  word-break:break-all; font-size:12px; line-height:1.55; background:#090c11;
+  border-top:1px solid var(--line); transition:flex .2s ease}
+#log.fold{flex:0 0 0; height:0; padding:0; border-top:none; overflow:hidden}
+#log .l-dim{color:#5f6b7e}
+#log .l-ok{color:var(--ok)}
+#log .l-bad{color:var(--bad)}
+#log .l-warn{color:var(--warn)}
+#log .l-acc{color:var(--acc)}
+#log .l-run{color:var(--run)}
+.tail{display:flex; gap:10px; padding:7px 14px; border-top:1px solid var(--line);
+  background:var(--panel); font-size:11px; color:var(--dim); flex:none}
+.tail b{color:var(--txt); font-weight:500}
+hint{font-size:11px; color:var(--dim)}
+.params{display:flex; gap:5px; margin-top:5px}
+.params input{flex:1; min-width:0; font-size:12px; padding:6px 8px; border-radius:6px; transition:box-shadow .2s, font-size .15s}
+.params input:focus{position:absolute; left:4px; right:4px; width:auto; max-width:min(680px, 92vw); z-index:30; font-size:13px; padding:8px 10px; box-shadow:0 8px 28px rgba(0,0,0,.55), 0 0 0 2px var(--acc,#4f7cc9); background:#182030; color:var(--txt); outline:none}
+.param-btn.has{ color:#7cc4a0; border-color:#2f5c48; }
+.params input::placeholder{color:#7f8ea6}
+.badge{font-size:10px; padding:1px 5px; border-radius:3px; background:#252c38;
+  color:var(--dim); border:1px solid var(--line)}
+.badge.warn{background:#3d3213; color:var(--warn); border-color:#5a4a1a}
+
+/* ---------- 遮罩层：登录 / 设置 ---------- */
+.mask{
+  position:fixed; inset:0; background:rgba(8,10,14,.86); backdrop-filter:blur(3px);
+  display:none; align-items:center; justify-content:center; z-index:50;
+}
+.mask.show{display:flex}
+.card{
+  width:440px; max-width:92vw; max-height:88vh; overflow:auto;
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  padding:20px 22px; box-shadow:0 20px 60px rgba(0,0,0,.55);
+}
+.card h3{margin:0 0 4px; font-size:15px; font-weight:600}
+.card .sub{color:var(--dim); font-size:11px; margin-bottom:16px}
+.card label{display:block; font-size:11px; color:var(--dim); margin:10px 0 4px;
+  text-transform:uppercase; letter-spacing:.8px}
+.card input{width:100%}
+.card .foot{display:flex; gap:8px; margin-top:18px}
+.card .foot button{flex:1}
+.card .err{color:var(--bad); font-size:11px; min-height:16px; margin-top:10px}
+.card .ok{color:var(--ok); font-size:11px}
+.hr{height:1px; background:var(--line); margin:16px 0}
+.tabs{display:flex; gap:6px; margin-bottom:12px}
+.tabs button{padding:4px 10px; font-size:11px; border-radius:16px}
+.tabs button.on{background:#1d3a7a; border-color:#2c58b8; color:#dde8ff}
+.ulist{max-height:150px; overflow:auto; margin-top:8px}
+.uitem{display:flex; align-items:center; gap:8px; padding:5px 7px;
+  border:1px solid var(--line); border-radius:5px; margin-bottom:5px; background:var(--panel2)}
+.uitem .nm{flex:1}
+.uitem .adm{font-size:10px; color:var(--warn)}
+
+/* ---------- 可用节点清单 ---------- */
+#nodeList{flex:1; overflow:auto; margin-top:7px;
+  border:1px solid var(--line); border-radius:6px; background:var(--panel2)}
+.nd{display:flex; align-items:center; gap:7px; padding:5px 8px;
+  cursor:pointer; transition:.12s; border-bottom:1px solid #222833}
+.nd:last-child{border-bottom:none}
+.nd:hover{background:#20293a}
+.nd.dragging{opacity:.45}
+.proj-row.drop-over,#jobList.drop-over{outline:2px dashed var(--acc); outline-offset:-2px; background:rgba(91,140,255,.10) !important}
+.nd.in{cursor:default}
+.nd.in .cdot,.nd.in .nm,.nd.in .fld{opacity:.48}
+.nd.in:hover{background:#1b2230}
+.nd .cdot{width:7px; height:7px; border-radius:50%; flex:none; background:var(--dim)}
+.nd .cdot.ok{background:var(--ok)}
+.nd .cdot.bad{background:var(--bad)}
+.nd .cdot.warn{background:var(--warn)}
+.nd .cdot.run{background:var(--run); box-shadow:0 0 6px var(--run)}
+.nd .cdot.grey{background:#3f4a5b}
+.nd .nm{flex:1; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nd .fld{color:var(--dim); font-size:10px; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.nd .plus{color:var(--acc); font-size:13px; font-weight:700; padding:0 2px; flex:none}
+.nd:hover .plus{color:#fff}
+.nd .tick{color:var(--ok); font-size:11px; flex:none}
+.nd .nd-run{padding:1px 6px; font-size:10px; line-height:1.4; border-radius:4px;
+  border:1px solid #235742; background:#10241d; color:var(--ok); cursor:pointer; flex:none}
+.nd .nd-run:hover{background:#183a2d; color:#fff}
+.nd .none{color:var(--dim); font-size:11px; padding:8px 9px}
+/* 执行流可视化：任务流逐节点点亮（深色主题 + 自适应滚动不裁剪） */
+#flow { display: none; flex-direction: column; gap: 6px; flex: none; max-height: 200px; overflow-y: auto;
+  margin: 6px 14px 8px; padding: 10px 12px; border: 1px solid #253247; border-radius: 10px;
+  background: rgba(14, 19, 29, 0.92); }
+#runBar { align-items: center; gap: 10px; flex: none; margin: 0 14px 8px; padding: 8px 12px;
+  border: 1px solid #2b4a78; border-radius: 10px; background: rgba(30, 58, 102, 0.22); color: #b5d1f8; font-size: 12px; }
+#runBar .rb-go { border: 1px solid #2b6cb0; background: #1d3a5f; color: #cfe4ff; border-radius: 7px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+#runBar .rb-go:hover { background: #264d7d; }
+.fp-sno { font-size: 10px; font-weight: 700; color: #7e92b0; margin-right: 2px; flex: none; }
+.fp-stage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px dashed #2e3e57; border-radius: 8px; background: rgba(21, 29, 43, 0.72); transition: all .25s; }
+.fp-stage.act { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.13); }
+.fp-stage.done { border-color: #10b981; background: rgba(16, 185, 129, 0.10); }
+.fp-stage.err { border-color: #ef4444; background: rgba(239, 68, 68, 0.10); }
+/* 任务列表的工作流阶段框 */
+.stage { border: 1px dashed #33465e; border-radius: 8px; padding: 8px 9px 4px; margin-bottom: 8px; position: relative; }
+.stage-h { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.stage-no { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #8ba3c7; text-transform: uppercase; }
+.stage-par { font-size: 10px; font-weight: 600; color: #4cc38a; background: #10241d; border: 1px solid #1f4436; border-radius: 4px; padding: 1px 7px; }
+.fp-pill { font-size: 11px; padding: 3px 10px; border-radius: 999px; border: 1px solid #2d3c54; background: #1a2232; color: #9fb0c7; transition: all .3s ease; white-space: nowrap; }
+.fp-pill.run { border-color: #a78bfa; background: rgba(139, 92, 246, 0.24); color: #ede9fe; font-weight: 600; animation: fp-pulse 1.2s ease-in-out infinite; }
+.fp-pill.ok { border-color: #31c48d; background: rgba(16, 185, 129, 0.18); color: #86efac; }
+.fp-pill.bad { border-color: #f05252; background: rgba(239, 68, 68, 0.18); color: #fca5a5; font-weight: 600; }
+.fp-pill.skip { opacity: .35; text-decoration: line-through; }
+.fp-r { font-style: normal; margin-left: 4px; font-size: 11px; color: #f6a609; }
+.fp-sep { color: #4a5a75; font-size: 11px; }
+/* 子任务：挂在父任务下，随父执行 */
+.job.sub{ margin-left:38px; }
+.job.sub::before{ content:"└─"; position:absolute; left:-32px; color:#5a6b85; font-size:12px; }
+.job.sub .go{ opacity:.35; cursor:not-allowed; }
+.subtag{ font-size:10px; padding:1px 6px; border-radius:3px; background:#1d2b3a; color:#6fa8dc; border:1px solid #2b4257; flex:none; }
+@keyframes fp-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(139,92,246,.35); } 50% { box-shadow: 0 0 0 6px rgba(139,92,246,0); } }
+/* 运行池：多项目并行，每项目一块 */
+.flow-proj { border: 1px solid #2b3a52; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; background: #101722; }
+.flow-proj.fin { opacity: .72; }
+.flow-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.fh-name { font-size: 12px; font-weight: 700; color: #cfe4ff; }
+.fh-cur { font-size: 11px; color: #8fa3bf; }
+.fh-el { font-size: 11px; color: #64748b; margin-left: auto; }
+.fh-close { border: none; background: transparent; color: #64748b; cursor: pointer; font-size: 12px; padding: 0 4px; display: none; }
+.flow-proj.fin .fh-close { display: inline-block; }
+.fh-close:hover { color: #e2e8f0; }
+.flow-stages { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#runBar { flex-wrap: wrap; }
+#runBar .rb-item { display: inline-flex; align-items: center; gap: 8px; padding: 2px 6px; border: 1px solid #24364d; border-radius: 8px; background: #101722; }
+#runBar .rb-cur { font-size: 11px; color: #8fa3bf; }
+/* AI 智能构建按钮 */
+.mini.ai { border-color: #6d4fc2; color: #b9a3f0; }
+.mini.ai:hover { background: #241d3d; }
+/* AI 复用结果的任务标记 */
+.fp-pill.reuse { border-color: #d69e2e; background: #2b2413; color: #ecc94b; text-decoration: none; }
+/* AI 对话构建抽屉 */
+#aiDrawer { position: fixed; top: 48px; right: 0; bottom: 0; width: 410px; max-width: 94vw; z-index: 65;
+  background: var(--panel); border-left: 1px solid #2b3952; box-shadow: -12px 0 36px rgba(0,0,0,.55);
+  display: flex; flex-direction: column; transform: translateX(105%); transition: transform .22s ease; }
+#aiDrawer.open { transform: translateX(0); }
+.ai-h { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg,#161d2b 0%,var(--panel) 100%); flex: none; }
+.ai-h .ai-t { font-size: 13px; font-weight: 700; color: #d8c8ff; }
+.ai-h .ai-mode { font-size: 10px; padding: 1px 7px; border-radius: 999px; background: #1e2738; color: #8fa3bf; border: 1px solid #2c3a52; }
+.ai-convs { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line);
+  background: #0e131c; overflow-x: auto; flex: none; }
+.ai-conv { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px;
+  border: 1px solid #242f42; background: #151c29; color: #8fa3bf; font-size: 11px; cursor: pointer; flex: none; max-width: 150px; }
+.ai-conv:hover { border-color: #3a4f73; color: #dbe6f7; }
+.ai-conv.on { border-color: #6d4fc2; background: #211b36; color: #e9dcff; }
+.ai-conv .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-conv .x { color: #64748b; font-size: 12px; line-height: 1; padding: 0 1px; }
+.ai-conv .x:hover { color: var(--bad); }
+.ai-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #10151f; flex: none; }
+.ai-chip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid #2a374d;
+  background: #171f2e; color: #9fb2cf; cursor: pointer; transition: .12s; }
+.ai-chip:hover { border-color: #6d4fc2; color: #fff; background: #231d3b; }
+#aiMsgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ai-msg { max-width: 92%; padding: 9px 12px; border-radius: 10px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.ai-msg.u { align-self: flex-end; background: #1d3a7a; border: 1px solid #2c58b8; color: #eef4ff; border-bottom-right-radius: 3px; }
+.ai-msg.a { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); color: var(--txt); border-bottom-left-radius: 3px; }
+.ai-msg .ai-note { font-size: 10px; color: var(--warn); margin-top: 4px; }
+.ai-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ai-act { font-size: 11px; padding: 4px 10px; border-radius: 6px; border: 1px solid #2c58b8; background: #172a52; color: #dce8ff; cursor: pointer; }
+.ai-act:hover:not(:disabled) { background: #213d75; border-color: var(--acc); }
+.ai-act.go { background: #12432f; border-color: #26734d; color: #c9f5e2; }
+.ai-act.go:hover:not(:disabled) { background: #18583e; }
+.ai-act.stop { background: #4a1c1c; border-color: #7a2b2b; color: #ffd9d9; }
+.ai-act.done { opacity: .6; border-color: #26734d; color: var(--ok); cursor: default; }
+.ai-foot { padding: 10px 12px; border-top: 1px solid var(--line); background: #10151f; display: flex; gap: 8px; align-items: flex-end; flex: none; }
+#aiInput { flex: 1; resize: none; min-height: 40px; max-height: 110px; font-size: 12px; line-height: 1.45; }
+
+/* ---------- 浅色皮肤（随系统 / 手动切换，医疗 SaaS 清爽风格） ---------- */
+html[data-theme="light"]{
+  --bg:#eef4fc; --panel:#ffffff; --panel2:#f8fafd; --line:#e2e9f2;
+  --txt:#1e293b; --ink:#1e293b; --dim:#64748b; --acc:#1677ff;
+  --ok:#059669; --bad:#dc2626; --warn:#d97706; --run:#7c3aed;
+}
+html[data-theme="light"] body,
+html[data-theme="light"] main{
+  background:linear-gradient(135deg,#eef4fc 0%,#f5f8fd 55%,#eef2fa 100%);
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb{background:#cbd5e1}
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+html[data-theme="light"] header{
+  background:#ffffff; box-shadow:0 1px 4px rgba(15,23,42,.04);
+}
+html[data-theme="light"] input,
+html[data-theme="light"] button,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea{
+  background:#ffffff; border-color:#d8e2ef; color:var(--txt);
+}
+html[data-theme="light"] button:hover{border-color:var(--acc); color:var(--acc)}
+html[data-theme="light"] button.primary{background:#1677ff; border-color:#1677ff; color:#fff}
+html[data-theme="light"] button.primary:hover{background:#0958d9; color:#fff}
+html[data-theme="light"] button.go{background:#ecfdf5; border-color:#a7f3d0; color:#047857}
+html[data-theme="light"] button.go:hover{background:#d1fae5; color:#065f46}
+html[data-theme="light"] button.stop{background:#fef2f2; border-color:#fecaca; color:#dc2626}
+html[data-theme="light"] button.stop.paused{background:#ecfdf5; border-color:#a7f3d0; color:#047857}
+html[data-theme="light"] button.ghost{background:transparent; border-color:#d8e2ef; color:var(--dim)}
+html[data-theme="light"] .mini.ai{background:#f5f3ff; border-color:#ddd6fe; color:#6d28d9}
+html[data-theme="light"] .mini.ai:hover{background:#ede9fe; color:#5b21b6}
+html[data-theme="light"] .dock-panel{
+  background:#ffffff; border-color:#e2e9f2; box-shadow:0 4px 18px rgba(15,23,42,.05);
+}
+html[data-theme="light"] .dock-h{background:#f8fafd; border-bottom-color:#e8eef6}
+html[data-theme="light"] .dh-t{color:#475569}
+html[data-theme="light"] .dh-f{color:#64748b}
+html[data-theme="light"] .dh-f:hover{color:#1e293b}
+html[data-theme="light"] .dock-v,
+html[data-theme="light"] .dock-hz{background:#dce5f0}
+html[data-theme="light"] .dock-v:hover,
+html[data-theme="light"] .dock-hz:hover{background:#1677ff}
+html[data-theme="light"] .proj-head{background:#ffffff; border-bottom-color:#e8eef6}
+html[data-theme="light"] .proj-head .t{color:#1677ff}
+html[data-theme="light"] .proj-row{background:#ffffff; border-color:#e2e9f2}
+html[data-theme="light"] .proj-row:hover{background:#f8fbff; border-color:#93c5fd; box-shadow:0 4px 14px rgba(22,119,255,.08)}
+html[data-theme="light"] .proj-row .pj-state{background:#f1f5f9; border-color:#cbd5e1; color:#475569}
+html[data-theme="light"] .proj-row .pj-state.run{background:#f5f3ff; border-color:#c4b5fd; color:#6d28d9}
+html[data-theme="light"] .proj-row .pj-state.pz{background:#fffbeb; border-color:#fcd34d; color:#b45309}
+html[data-theme="light"] .proj-row .mini.go{background:#ecfdf5; border-color:#a7f3d0; color:#047857}
+html[data-theme="light"] .proj-row .mini.go:hover:not(:disabled){background:#d1fae5; border-color:#6ee7b7}
+html[data-theme="light"] .nd{border-bottom-color:#eef2f7}
+html[data-theme="light"] .nd:hover{background:#f1f6fd}
+html[data-theme="light"] .nd.in:hover{background:#f8fafd}
+html[data-theme="light"] .nd .nd-run{background:#ecfdf5; border-color:#a7f3d0; color:#059669}
+html[data-theme="light"] .nd .nd-run:hover{background:#d1fae5; color:#047857}
+html[data-theme="light"] .nd:hover .plus{color:#1677ff}
+html[data-theme="light"] .chainbar{background:#f8fafd}
+html[data-theme="light"] .chip{background:#ffffff; border-color:#cbd5e1}
+html[data-theme="light"] .job{background:#f8fafd; border-color:#e2e9f2}
+html[data-theme="light"] .job .st{background:#e2e8f0; color:#475569}
+html[data-theme="light"] .job .st.SUCCESS{background:#ecfdf5; color:#059669}
+html[data-theme="light"] .job .st.FAILURE{background:#fef2f2; color:#dc2626}
+html[data-theme="light"] .job .st.UNSTABLE{background:#fffbeb; color:#d97706}
+html[data-theme="light"] .job .st.RUNNING{background:#f5f3ff; color:#7c3aed}
+html[data-theme="light"] .stage{border-color:#cbd5e1; background:#fafcff}
+html[data-theme="light"] .stage-no{color:#64748b}
+html[data-theme="light"] .stage-par{background:#ecfdf5; border-color:#a7f3d0; color:#047857}
+html[data-theme="light"] .params input:focus{background:#ffffff; color:#1e293b}
+html[data-theme="light"] #flow{background:#f8fafd; border-color:#dbe5f0}
+html[data-theme="light"] .flow-proj{background:#ffffff; border-color:#e2e9f2}
+html[data-theme="light"] .fh-name{color:#1e293b}
+html[data-theme="light"] .fh-cur{color:#64748b}
+html[data-theme="light"] .fp-stage{border-color:#cbd5e1; background:#f8fafd}
+html[data-theme="light"] .fp-stage.act{border-color:#8b5cf6; background:#f5f3ff}
+html[data-theme="light"] .fp-stage.done{border-color:#10b981; background:#ecfdf5}
+html[data-theme="light"] .fp-stage.err{border-color:#ef4444; background:#fef2f2}
+html[data-theme="light"] .fp-pill{background:#ffffff; border-color:#cbd5e1; color:#475569}
+html[data-theme="light"] .fp-pill.run{border-color:#8b5cf6; background:#f5f3ff; color:#6d28d9}
+html[data-theme="light"] .fp-pill.ok{border-color:#10b981; background:#ecfdf5; color:#047857}
+html[data-theme="light"] .fp-pill.bad{border-color:#ef4444; background:#fef2f2; color:#dc2626}
+html[data-theme="light"] #runBar{background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8}
+html[data-theme="light"] #runBar .rb-item{background:#ffffff; border-color:#bfdbfe}
+html[data-theme="light"] #runBar .rb-cur{color:#64748b}
+html[data-theme="light"] #log{background:#f8fafc; color:#1e293b}
+html[data-theme="light"] #log .l-dim{color:#64748b}
+html[data-theme="light"] .tail{background:#ffffff}
+html[data-theme="light"] .badge{background:#eef5ff; border-color:#bfdbfe; color:#1d4ed8}
+html[data-theme="light"] .badge.warn{background:#fffbeb; border-color:#fde68a; color:#b45309}
+html[data-theme="light"] .mask{background:rgba(15,23,42,.35)}
+html[data-theme="light"] .card{background:#ffffff; border-color:#e2e9f2; box-shadow:0 20px 50px rgba(15,23,42,.15)}
+html[data-theme="light"] .tabs button.on{background:#1677ff; border-color:#1677ff; color:#fff}
+html[data-theme="light"] .sugg{background:#ffffff; border-color:#cbd5e1; box-shadow:0 10px 28px rgba(15,23,42,.12)}
+html[data-theme="light"] .sugg-item:hover,
+html[data-theme="light"] .sugg-item.act{background:#eff6ff}
+html[data-theme="light"] #aiDrawer{background:#ffffff; border-left-color:#e2e9f2; box-shadow:-10px 0 32px rgba(15,23,42,.10)}
+html[data-theme="light"] .ai-h{background:#f8fafd}
+html[data-theme="light"] .ai-h .ai-t{color:#1e293b}
+html[data-theme="light"] .ai-h .ai-mode{background:#eef5ff; border-color:#bfdbfe; color:#1d4ed8}
+html[data-theme="light"] .ai-convs{background:#f8fafd}
+html[data-theme="light"] .ai-conv{background:#ffffff; border-color:#e2e9f2; color:#475569}
+html[data-theme="light"] .ai-conv.on{background:#eff6ff; border-color:#1677ff; color:#1677ff}
+html[data-theme="light"] .ai-quick{background:#f8fafd}
+html[data-theme="light"] .ai-chip{background:#ffffff; border-color:#dbe5f0; color:#475569}
+html[data-theme="light"] .ai-chip:hover{background:#eff6ff; border-color:#1677ff; color:#1677ff}
+html[data-theme="light"] .ai-msg.u{background:#1677ff; border-color:#1677ff; color:#ffffff}
+html[data-theme="light"] .ai-msg.a{background:#f8fafd; border-color:#e2e9f2; color:#1e293b}
+html[data-theme="light"] .ai-act{background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8}
+html[data-theme="light"] .ai-act:hover:not(:disabled){background:#dbeafe; border-color:#1677ff}
+html[data-theme="light"] .ai-act.go{background:#ecfdf5; border-color:#a7f3d0; color:#047857}
+html[data-theme="light"] .ai-foot{background:#f8fafd}
+</style>
+</head>
+<body>
+
+<!-- 登录 -->
+<div class="mask show" id="authMask">
+  <div class="card">
+    <h3>登录 hip 发布控制台</h3>
+    <div class="sub">每个账号有自己的节点与执行路径</div>
+
+    <form id="authForm" autocomplete="on">
+      <label>用户名</label>
+      <input id="au" name="username" autocomplete="username"
+             placeholder="Jenkins 账号">
+      <label>密码</label>
+      <input id="ap" name="password" type="password" autocomplete="current-password"
+             placeholder="Jenkins 密码或 API Token">
+      <button type="submit" style="display:none" tabindex="-1"
+              aria-hidden="true"></button>
+    </form>
+
+    <div id="baseEdit" style="margin-top:10px">
+      <label>Jenkins 地址</label>
+      <input id="ab" placeholder="http://192.168.16.170:8080">
+      <div class="sub" id="baseHint" style="font-size:11px; margin:4px 0 0">
+        首次登录请确认或填写你的 Jenkins 服务地址
+      </div>
+    </div>
+
+    <div class="err" id="aerr"></div>
+    <div style="margin-top:2px">
+      <a id="aStatus" title="收起/展开 Jenkins 地址"
+         style="cursor:pointer; color:var(--acc); font-size:11px; font-weight:600">未登录</a>
+    </div>
+    <div class="foot">
+      <button class="primary" id="btnAuth" type="submit" form="authForm">登录</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- 设置 -->
+<div class="mask" id="setMask">
+  <div class="card">
+    <h3>设置</h3>
+    <div class="sub" id="setWho"></div>
+    <div class="tabs">
+      <button class="on" data-tab="jk">Jenkins 连接</button>
+      <button data-tab="ai">AI 对话</button>
+      <button data-tab="ac">我的账号</button>
+    </div>
+
+    <div id="tab-jk">
+      <label>Jenkins 地址</label>
+      <input id="sBase" placeholder="http://192.168.16.170:8080">
+      <label>API Token 或密码 <span id="sTokHint" class="badge"></span></label>
+      <input id="sToken" type="password" placeholder="留空则不修改" autocomplete="new-password">
+      <div class="sub" id="sUser" style="margin-top:8px; font-size:11px"></div>
+      <div class="err" id="sErr"></div>
+      <div class="foot">
+        <button class="primary" id="btnSaveJk">保存并验证</button>
+        <button class="ghost" id="btnTestJk">仅验证</button>
+      </div>
+    </div>
+
+    <div id="tab-ai" style="display:none">
+      <div class="sub" style="margin-bottom:8px">
+        不配置也可用内置本地智能引擎；如需更强语义理解，可填入任意 OpenAI 兼容接口（DeepSeek / Qwen / OpenAI / Ollama）。
+      </div>
+      <label>API Base URL</label>
+      <input id="aiUrl" placeholder="例如 https://api.deepseek.com/v1">
+      <label>API Key <span id="aiKeyHint" class="badge"></span></label>
+      <input id="aiKey" type="password" placeholder="留空则保持原 Key" autocomplete="new-password">
+      <label>模型名称</label>
+      <input id="aiModel" placeholder="例如 deepseek-chat / gpt-4o-mini">
+      <div class="err" id="aiErr"></div>
+      <div class="foot">
+        <button class="primary" id="btnSaveAi">保存 AI 配置</button>
+        <button class="ghost" id="btnClearAiKey">清空 Key（切回本地）</button>
+      </div>
+    </div>
+
+    <div id="tab-ac" style="display:none">
+      <label>当前登录的 Jenkins 账号</label>
+      <input id="acName" disabled>
+      <div class="sub" style="margin-top:10px; font-size:11px; color:var(--dim)">
+        密码由 Jenkins 管理，改密码请到 Jenkins → 你的名字 → Configure。
+      </div>
+      <div class="hr"></div>
+      <div class="foot" style="margin-top:0"><button class="ghost" id="btnLogout">退出登录</button></div>
+    </div>
+
+    <div class="foot"><button class="ghost" id="btnCloseSet">关闭</button></div>
+  </div>
+</div>
+
+<header>
+  <h1>hip <b>发布控制台</b></h1>
+  <span class="dot" id="dot"></span>
+  <span id="jurl" style="color:var(--dim);font-size:11px"></span>
+  <span class="spacer"></span>
+  <span class="badge" id="who">未连接</span>
+  <button class="mini ai" id="btnAiChat" title="通过自然语言对话查询状态与触发构建">🤖 AI 对话</button>
+  <button class="mini ghost" id="btnTheme" title="切换皮肤：随系统 / 浅色 / 深色">🌓 随系统</button>
+  <button class="mini ghost" id="btnSet">设置</button>
+  <button class="mini ghost" id="btnOut">退出</button>
+</header>
+
+<main id="dock">
+<div class="dock-v" id="dockV" title="拖拽调整左列宽度"></div>
+<div class="dock-hz" id="dockH" title="拖拽调整上下高度"></div>
+<div class="dock-slot" data-slot="L"></div>
+<div class="dock-slot" data-slot="T"></div>
+<div class="dock-slot" data-slot="B"></div>
+
+<!-- 面板：节点库 -->
+<div class="dock-panel" data-p="nodes">
+  <div class="dock-h" draggable="true">
+    <span class="dh-t">🧩 节点库</span><span class="spacer"></span>
+    <button class="dh-f" data-fold="nodes" title="折叠/展开">▾</button>
+  </div>
+  <div class="dock-b" data-b="nodes">
+<aside>
+  <div class="asec">
+    <h2>连接 <span class="who" id="meName"></span></h2>
+    <div class="row">
+      <input id="base" placeholder="Jenkins 地址" readonly>
+      <button class="mini" id="btnSet2">改</button>
+    </div>
+    <div class="row">
+      <span class="badge" id="credBadge" style="flex:1">未配置凭据</span>
+      <button class="mini primary" id="btnConn">连接</button>
+    </div>
+  </div>
+
+  <div class="asec" style="flex:1; min-height:0; display:flex; flex-direction:column">
+    <h2>可用节点 <span class="who" id="nodeCount"></span></h2>
+    <div class="row">
+      <input id="nodeFilter" placeholder="过滤：名字 / 状态，多个用空格">
+      <button class="mini" id="btnNodeClear" title="清空过滤" style="display:none">✕</button>
+      <button class="mini" id="btnNodeReload" title="重新拉取你有权限的节点">↻</button>
+    </div>
+    <div id="nodeList">
+      <div class="nd none">点右上「连接」后自动拉取你有权限的节点</div>
+    </div>
+  </div>
+
+  <div class="asec" style="padding-bottom:8px">
+    <div class="row">
+      <button style="flex:1" id="btnRefresh">刷新状态</button>
+      <button class="mini" id="btnDiscover" title="列出你的 Jenkins 账号可见的全部 job">发现</button>
+      <button class="mini" id="btnPreset" title="恢复默认四个">预置</button>
+    </div>
+  </div>
+</aside>
+  </div>
+</div>
+
+<!-- 面板：项目 -->
+<div class="dock-panel" data-p="proj">
+  <div class="dock-h" draggable="true">
+    <span class="dh-t">📦 项目</span><span class="spacer"></span>
+    <button class="dh-f" data-fold="proj" title="折叠/展开">▾</button>
+  </div>
+  <div class="dock-b" data-b="proj">
+<section>
+  <div class="chainbar edit-only">
+    <button class="mini" id="btnBack" title="返回项目列表">← 项目列表</button>
+    <span class="t">项目</span>
+    <select id="projSel" style="max-width:200px"></select>
+    <button class="mini" id="btnProjNew" title="新建一个空项目">＋ 新建项目</button>
+    <button class="mini" id="btnProjDel" title="删除当前项目（其他项目里对它的引用也会清理）">删项目</button>
+    <button class="mini" id="btnSubProj" title="把另一个项目嵌入当前项目（执行时在此位置展开它全部节点）">＋ 嵌入子项目</button>
+    <button class="mini" id="btnTaskAll" title="所有项目的任务总列表：点任意任务查看最近构建日志">📋 任务总览</button>
+    <span class="spacer"></span>
+  </div>
+  <div id="projList" style="display:none"></div>
+  <div class="chainbar edit-only">
+    <span class="t">添加任务</span>
+    <input id="newJob" style="flex:1; max-width:260px" placeholder="job 名 / 项目名，如 hip-ds" autocomplete="off">
+    <button class="primary" id="btnAdd">＋</button>
+  </div>
+  <div id="jobList" class="edit-only"></div>
+  <div class="chainbar edit-only">
+    <span class="t">构建顺序</span>
+    <div id="chain"></div>
+    <span class="spacer"></span>
+    <label><input type="checkbox" id="auto" checked> 逐级等待</label>
+    <label><input type="checkbox" id="stopfail" checked> 失败即停</label>
+  </div>
+  <div id="flow" style="display:none"></div>
+  <div id="runBar" style="display:none"></div>
+</section>
+  </div>
+</div>
+
+<!-- 面板：日志 -->
+<div class="dock-panel" data-p="log">
+  <div class="dock-h" draggable="true">
+    <span class="dh-t">📜 日志</span><span class="spacer"></span>
+    <button class="dh-f" data-fold="log" title="折叠/展开">▾</button>
+  </div>
+  <div class="dock-b" data-b="log">
+  <div class="bar">
+    <button class="go edit-only" id="btnRunAll">▶ 按顺序自动构建</button>
+    <button class="stop edit-only" id="btnPause" style="display:none">⏸ 暂停</button>
+    <button class="stop edit-only" id="btnStop">■ 停止</button>
+    <button class="mini" id="btnLogFold" title="收起/展开日志">▴ 收起日志</button>
+    <span class="spacer"></span>
+    <span class="t">日志</span>
+    <select id="logJob" class="edit-only" style="max-width:180px"></select>
+    <button class="mini" id="btnClearLog">清空</button>
+  </div>
+  <div id="log"></div>
+  <div class="tail">
+    <span>状态 <b id="tState">idle</b></span>
+    <span>当前 <b id="tCur">—</b></span>
+    <span>用时 <b id="tEl">0s</b></span>
+    <span class="spacer"></span>
+    <hint>先建项目再加节点；项目里可嵌入子项目；单个 job 可设失败重试；点「构建」单独触发，配置自动存到你的账号</hint>
+  </div>
+  </div>
+</div>
+</main>
+<div id="suggBox" class="sugg" style="display:none"></div>
+<div id="subProjBox" class="sugg" style="display:none"></div>
+<div id="taskBox" class="sugg" style="display:none"></div>
+<div id="newProjBox" class="sugg" style="display:none"></div>
+
+<div id="aiDrawer" aria-hidden="true">
+  <div class="ai-h">
+    <span class="ai-t">🤖 AI 构建助手</span>
+    <span class="ai-mode" id="aiModeBadge">本地智能引擎</span>
+    <span class="spacer"></span>
+    <button class="mini" id="btnAiNew" title="新建一个独立对话">＋ 新对话</button>
+    <button class="mini ghost" id="btnAiSet" title="配置大模型 API">⚙</button>
+    <button class="mini ghost" id="btnAiClose" title="关闭">✕</button>
+  </div>
+  <div class="ai-convs" id="aiConvs"></div>
+  <div class="ai-quick">
+    <span class="ai-chip" data-fill="创建项目 叫 ">＋ 创建项目</span>
+    <span class="ai-chip" data-fill="构建 ">▶ 构建项目</span>
+    <span class="ai-chip" data-fill="智能构建 ">🤖 智能构建项目</span>
+  </div>
+  <div id="aiMsgs"></div>
+  <div class="ai-foot">
+    <textarea id="aiInput" rows="2" placeholder="输入指令：创建项目 叫 xxx 包含 ... / 构建 <项目名> (Enter 发送)"></textarea>
+    <button class="primary" id="btnAiSend">发送</button>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let state = {
+  user: null, display: "", isAdmin: false,
+  base: "http://192.168.16.170:8080",
+  jenkins_user: "", has_token: false,
+  jobs: [],            // 当前项目里 job 项的派生视图（引用同一批对象）
+  projects: [],        // [{id, name, items:[{t:"job",name,params,retry,st,buildNum} | {t:"proj",id}]}]
+  curProj: null,       // 当前项目 id
+  view: "list",        // list=项目列表页（行上直接执行/暂停/继续/停止） / edit=项目编辑详情
+  _delArm: null,       // 列表页待确认删除的项目 id（行内确认，不用浏览器 confirm）
+  nodes: [],
+  running: false, abort: false,
+};
+
+/* ---------------- 项目 ---------------- */
+function curProj() {
+  return state.projects.find(p => p.id === state.curProj) || null;
+}
+function newItem(name, params) {
+  return { t: "job", name, params: params || "", retry: 0, st: null, buildNum: null };
+}
+// 从当前项目派生 state.jobs（只含 job 项，引用同一批对象，编辑即时生效）
+function syncJobs() {
+  const c = curProj();
+  state.jobs = c ? c.items.filter(x => x.t !== "proj") : [];
+}
+// 没有项目时兜底建一个（并把现有平铺 jobs 收进去），返回当前项目
+function ensureProj() {
+  let c = curProj();
+  if (c) return c;
+  c = { id: "p" + Date.now().toString(36), name: "默认项目",
+        items: state.jobs.map(j => newItem(j.name, j.params)) };
+  state.projects.push(c);
+  state.curProj = c.id;
+  return c;
+}
+// root 及其全部后代项目 id（防环用）
+function descIds(root) {
+  const out = new Set([root]);
+  const walk = id => {
+    const p = state.projects.find(x => x.id === id);
+    ((p && p.items) || []).forEach(it => {
+      if (it.t === "proj" && !out.has(it.id)) { out.add(it.id); walk(it.id); }
+    });
+  };
+  walk(root);
+  return out;
+}
+// 把项目树展开成扁平执行计划（job 项引用序列；子任务随父执行，跳过独立构建）
+function expandPlan(pid, seen) {
+  seen = seen || [];
+  if (seen.includes(pid)) { log("⚠ 检测到项目循环引用，已跳过该分支", "bad"); return []; }
+  const p = state.projects.find(x => x.id === pid);
+  if (!p) return [];
+  const out = [];
+  (p.items || []).forEach(it => {
+    if (it.t === "proj") out.push(...expandPlan(it.id, [...seen, pid]));
+    else if (!it.sub) out.push(it);
+  });
+  return out;
+}
+// 带来源路径版：path = 所属项目名链（嵌套任务的"流"轨迹），供执行流可视化用
+function expandPlanV(pid, path, seen) {
+  path = path || []; seen = seen || [];
+  if (seen.includes(pid)) return [];
+  const p = state.projects.find(x => x.id === pid);
+  if (!p) return [];
+  const out = [];
+  (p.items || []).forEach(it => {
+    if (it.t === "proj") out.push(...expandPlanV(it.id, [...path, p.name], [...seen, pid]));
+    else if (it.name && !it.sub) out.push({ ...it, path: [...path, p.name] });
+  });
+  return out;
+}
+const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+/* ---------------- API ---------------- */
+async function api(path, opt = {}, retried = false) {
+  const h = { ...(opt.headers || {}) };
+  if (opt.body) h["Content-Type"] = "application/json";
+  const r = await fetch(path, { ...opt, headers: h, credentials: "same-origin" });
+  const ct = r.headers.get("content-type") || "";
+  const data = ct.includes("json") ? await r.json() : await r.text();
+  if (r.status === 401 && !path.endsWith("/login")) {
+    const d = data || {};
+    if (d.error === "login") {
+      // 会话可能因并发/临时无效而丢：先确认，再决定是否弹登录
+      if (!retried) {
+        const s = await fetch("/api/session", { credentials: "same-origin" })
+          .then(x => x.json()).catch(() => null);
+        if (s && s.logged_in) return api(path, opt, true);
+      }
+      showAuth(window.__lastUser || "");
+      throw new Error("未登录");
+    }
+    if (d.error === "nocred") throw new Error("还没配置 Jenkins 用户名/API Token，点右上「设置」");
+    setWho("认证失败", false);
+    throw new Error(d.detail || d.error || "401");
+  }
+  if (r.status === 403) throw new Error((data && (data.detail || data.error)) || "无权限");
+  return data;
+}
+
+function parseParams(str) {
+  const o = {};
+  (str || "").split(",").forEach(kv => {
+    const i = kv.indexOf("=");
+    if (i > 0) o[kv.slice(0, i).trim()] = kv.slice(i + 1).trim();
+  });
+  return o;
+}
+
+/* ---------------- 日志 ---------------- */
+function log(msg, cls = "") {
+  const el = $("#log");
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+  const line = document.createElement("div");
+  if (cls) line.className = "l-" + cls;
+  const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  line.textContent = `[${t}] ${msg}`;
+  el.appendChild(line);
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+function clearLog() { $("#log").innerHTML = ""; }
+
+/* ---------------- 渲染 ---------------- */
+function setWho(text, on) {
+  $("#who").textContent = text;
+  $("#dot").className = "dot " + (on ? "on" : on === false ? "off" : "");
+  $("#jurl").textContent = state.base;
+}
+
+function badgeFor(j) {
+  if (!j.st) {
+    if (j.forbidden) return `<span class="st miss">无权限</span>`;
+    if (j.missing) return `<span class="st miss">不存在</span>`;
+    return "";
+  }
+  if (j.st === "RUNNING") return `<span class="st RUNNING">运行中</span>`;
+  return `<span class="st ${j.st}">${j.st}</span>`;
+}
+
+/* 项目列表页（一级视图）：每行一个项目，行上直接执行/暂停/继续/停止/编辑 */
+function renderProjList() {
+  const box = $("#projList");
+  const rows = state.projects.map(p => {
+    const flat = expandPlanV(p.id).filter(j => j.name);
+    const R = Rof(p.id);
+    const mine = R && R.running;
+    const pz = mine && R.paused;
+    const cls = mine ? (pz ? "pz" : "run") : "";
+    const stTxt = mine ? (pz ? "⏸ 已暂停" : `⏳ ${R.cur || "执行中"}`) : "空闲";
+    // 多项目并行：别的项目在跑不锁这一行，照样可以执行自己的
+    const dis = false;
+    // 删除确认：点 🗑 后该行进入确认模式（不用浏览器 confirm——被禁用对话框的浏览器会静默取消）
+    const arm = state._delArm === p.id;
+    const acts = arm
+      ? `<span style="color:#ff8f8f;font-size:12px">删除「${esc(p.name)}」？</span>
+         <button class="mini stop" data-act="delyes" title="确认删除（不影响 Jenkins 上的 job）">✓ 确认删除</button>
+         <button class="mini" data-act="delno">✕ 取消</button>`
+      : `<button class="mini ai" data-act="airun" ${mine || !flat.length ? "disabled" : ""} title="${flat.length ? "AI 分析后执行：检测与其他项目/正在运行项目的重复节点，复用结果不重复构建" : "项目里还没有节点，点「编辑」添加"}">🤖 智能构建</button>
+         <button class="mini go" data-act="run" ${mine || !flat.length ? "disabled" : ""} title="${flat.length ? "按项目配置的顺序与阶段执行" : "项目里还没有节点，点「编辑」添加"}">▶ 执行</button>
+         ${mine ? `<button class="mini" data-act="pause">${pz ? "▶ 继续" : "⏸ 暂停"}</button>
+         <button class="mini stop" data-act="stop" title="中止本项目执行">⏹ 停止</button>` : ""}
+         <button class="mini" data-act="edit" title="进入项目编辑：节点、参数、顺序">✏ 编辑</button>
+         <button class="mini" data-act="del" title="删除该项目">🗑</button>`;
+    return `<div class="proj-row" data-p="${p.id}">
+      <span class="pj-name">${esc(p.name)}</span>
+      <span class="pj-meta">${flat.length} 个节点${p.items.some(i => i.t === "proj") ? " · 含子项目" : ""}</span>
+      <span class="pj-state ${cls}">${stTxt}</span>
+      <span class="pj-sp"></span>
+      ${acts}
+    </div>`;
+  }).join("");
+  box.innerHTML = `<div class="proj-head"><span class="t">项目列表</span><span style="flex:1"></span>` +
+    `<button class="mini" data-h="new" title="新建一个空项目">＋ 新建项目</button>` +
+    `<button class="mini" data-h="tasks" title="所有项目的任务总列表">📋 任务总览</button></div>` +
+    (rows || `<div class="sugg-empty" style="padding:24px">还没有项目，点右上「＋ 新建项目」创建</div>`);
+  box.querySelectorAll(".proj-row").forEach(el => {
+    el.addEventListener("dragover", e => {
+      if (!dragNodeName) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      el.classList.add("drop-over");
+    });
+    el.addEventListener("dragleave", e => {
+      if (!el.contains(e.relatedTarget)) el.classList.remove("drop-over");
+    });
+    el.addEventListener("drop", e => {
+      if (!dragNodeName) return;
+      e.preventDefault();
+      el.classList.remove("drop-over");
+      const p = state.projects.find(x => x.id === el.dataset.p);
+      if (p) addNodeToProj(p, dragNodeName);
+      dragNodeName = null;
+    });
+    el.addEventListener("click", e => {
+      const t = e.target.closest("[data-act]");
+      const act = t ? t.dataset.act : null;
+      const p = state.projects.find(x => x.id === el.dataset.p);
+      if (!p) return;
+      if (act === "run") { runAll(p.id); return; }
+      if (act === "airun") { runAllSmart(p.id); return; }
+      if (act === "pause") { togglePause(p.id); return; }
+      if (act === "stop") { projStop(p.id); return; }
+      if (act === "del") { state._delArm = p.id; renderProjList(); return; }
+      if (act === "delno") { state._delArm = null; renderProjList(); return; }
+      if (act === "delyes") { state._delArm = null; delProjById(p.id, true); return; }
+      state.view = "edit"; state.curProj = p.id;
+      log(`打开项目「${p.name}」`, "dim");
+      render(); pushProfile();
+    });
+  });
+  const hn = box.querySelector('[data-h="new"]'); if (hn) hn.onclick = () => projNew();
+  const ht = box.querySelector('[data-h="tasks"]'); if (ht) ht.onclick = () => taskAllOpen();
+}
+
+function render() {
+  // 两级视图：list=项目列表（行上直接执行/暂停/继续/停止）；edit=项目编辑（节点、参数、顺序、阶段）
+  const isEdit = state.view === "edit";
+  $$(".edit-only").forEach(el => el.toggleAttribute("data-hide", !isEdit));
+  $("#projList").style.display = isEdit ? "none" : "flex";
+  if (!isEdit) { syncJobs(); renderProjList(); renderNodes(); return; }
+  syncJobs();
+  const list = $("#jobList");
+  list.innerHTML = "";
+  const c = curProj();
+  const stageBoxLast = box => (box && box.dataset ? +box.dataset.s : -1);
+  const itemsAll = (c && c.items) || [];
+  // 预分组工作流阶段：par 并入"最近可执行任务"所在阶段（跳过随父子任务与子项目引用）；sub 跟父同框
+  const stageOf = [], stageMembers = [];
+  let sn = -1;
+  itemsAll.forEach((j, i) => {
+    const isJob = j.t !== "proj";
+    let join = false;
+    if (isJob && j.par) {
+      for (let k = i - 1; k >= 0; k--) {
+        const p2 = itemsAll[k];
+        if (p2.t === "proj") break;
+        if (!p2.sub) { join = true; break; }
+      }
+    } else if (isJob && j.sub) join = true;
+    if (!join) { sn++; stageMembers[sn] = []; }
+    stageOf.push(sn);
+    stageMembers[sn].push(j);
+  });
+  let stageBox = null;
+  itemsAll.forEach((j, i) => {
+    if (stageOf[i] !== stageBoxLast(stageBox)) {
+      stageBox = document.createElement("div");
+      stageBox.className = "stage";
+      stageBox.dataset.s = stageOf[i];
+      const members = stageMembers[stageOf[i]].filter(x => x.t !== "proj" && !x.sub);
+      stageBox.innerHTML = `<div class="stage-h"><span class="stage-no">阶段 ${stageOf[i] + 1}</span>` +
+        (members.length > 1 ? `<span class="stage-par" title="这些任务同时触发，全部完成才进下一阶段">⇆ 并行 ×${members.length}</span>` : "") + `</div>`;
+      list.appendChild(stageBox);
+    }
+    if (j.t === "proj") {
+      // 子项目引用行
+      const child = state.projects.find(x => x.id === j.id);
+      const d = document.createElement("div");
+      d.className = "job";
+      d.dataset.i = i;
+      d.innerHTML = `
+        <span class="idx" style="color:#7f8ea6">▸</span>
+        <span class="nm" style="color:#9fb2cf" title="子项目「${(child && child.name) || j.id}」，执行时在此位置展开其全部节点">▸ 子项目：${(child && child.name) || "?"}</span>
+        <span class="del" data-act="del" data-i="${i}">✕</span>
+      `;
+      const wrap = document.createElement("div");
+      wrap.appendChild(d);
+      wrap.style.marginBottom = "6px";
+      stageBox.appendChild(wrap);
+      return;
+    }
+    const d = document.createElement("div");
+    d.className = "job" + (j.sub ? " sub" : "");
+    d.draggable = true;
+    d.dataset.i = i;
+    const tries = +j.retry || 0;
+    d.innerHTML = `
+      <span class="idx">${i + 1}</span>
+      <span class="nm" title="${j.name}">${disp(j.name)}</span>
+      ${j.sub ? `<span class="subtag" title="父任务会连带构建它（Jenkins 聚合 job），执行计划里跳过独立构建">随父执行</span>` : ""}
+      ${badgeFor(j)}
+      ${j.buildNum ? `<span class="badge" title="最近一次构建号">#${j.buildNum}</span>` : ""}
+      <span class="spacer" style="flex:1"></span>
+      <button class="mini param-btn${j.params ? " has" : ""}" data-act="param" data-i="${i}"
+        title="${j.params ? "当前参数：" + j.params + "（点击编辑）" : "点击添加构建参数"}">${j.params ? "⚙ " + j.params.replace(/</g, "&lt;").slice(0, 22) : "⚙ 参数"}</button>
+      <select class="retry" data-i="${i}" title="构建失败后自动重试次数" ${j.sub ? "disabled" : ""}>
+        <option value="0" ${tries === 0 ? "selected" : ""}>不重试</option>
+        <option value="1" ${tries === 1 ? "selected" : ""}>×1</option>
+        <option value="2" ${tries === 2 ? "selected" : ""}>×2</option>
+        <option value="3" ${tries === 3 ? "selected" : ""}>×3</option>
+      </select>
+      <button class="mini" data-act="par" data-i="${i}"
+        title="${j.par ? "拆出独立阶段（当前与其他任务并行执行）" : "与上一个任务同阶段并行：两个任务同时触发，都完成才进下一阶段"}">${j.par ? "⇆ 独立" : "⇆ 并行"}</button>
+      <button class="mini" data-act="sub" data-i="${i}"
+        title="${j.sub ? "恢复为独立任务（单独构建）" : "挂为上一个任务的子任务：父任务（如 Jenkins 聚合 job）会连带构建它，执行计划里不再单独构建"}">${j.sub ? "⤒ 独立" : "└ 子"}</button>
+      <button class="mini go" data-act="build" data-i="${i}" ${j.sub ? "disabled title=\"由父任务带动执行，不单独构建\"" : ""}>构建</button>
+      <button class="mini" data-act="log" data-i="${i}" title="查看日志">日志</button>
+      <span class="del" data-act="del" data-i="${i}">✕</span>
+    `;
+    const p = document.createElement("div");
+    p.className = "params";
+    if (j._openParam) {
+      const inp = document.createElement("input");
+      inp.placeholder = j.paramNames && j.paramNames.length
+        ? "参数 " + j.paramNames.map(n => n + "=").join(", ")
+        : "参数  k=v, k2=v2";
+      inp.value = j.params || "";
+      inp.onchange = () => {
+        j.params = inp.value; pushProfile(); render();
+      };
+      inp.onkeydown = e => { if (e.key === "Enter") { inp.blur(); } };
+      p.appendChild(inp);
+    }
+    const wrap = document.createElement("div");
+    wrap.appendChild(d);
+    wrap.appendChild(p);
+    wrap.style.marginBottom = "6px";
+    stageBox.appendChild(wrap);
+  });
+  if (!c) {
+    list.innerHTML = `<div style="color:var(--dim);font-size:12px;padding:8px">还没有项目，点「＋ 新建项目」创建</div>`;
+  }
+
+  const sel = $("#logJob");
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">— 选择 —</option>`;
+  state.jobs.forEach(j => {
+    const o = document.createElement("option");
+    o.value = j.name; o.textContent = disp(j.name);
+    sel.appendChild(o);
+  });
+  if (cur) sel.value = cur;
+
+  renderChain();
+  renderProjSel();
+  bindDrag();
+  renderNodes();   // 左侧 job 增删后同步节点行的 ✓已选/+ 状态
+}
+
+function renderProjSel() {
+  const s = $("#projSel");
+  s.innerHTML = state.projects.map(p =>
+    `<option value="${p.id}" ${p.id === state.curProj ? "selected" : ""}>${p.name}（${p.items.length}）</option>`).join("");
+  updateRunBar();
+  // 编辑页底部状态行 + 暂停按钮：跟随当前项目的运行池状态
+  const R = Rof(state.curProj);
+  const ts = $("#tState"), tc = $("#tCur"), te = $("#tEl"), bp = $("#btnPause");
+  if (ts) {
+    ts.textContent = R?.running ? (R.paused ? "paused" : "running") : "idle";
+    tc.textContent = R?.running ? (R.cur || "—") : "—";
+    te.textContent = R?.running ? (R.el || "0s") : "0s";
+  }
+  if (bp) {
+    bp.style.display = R?.running ? "" : "none";
+    bp.textContent = R?.paused ? "▶ 继续" : "⏸ 暂停";
+    bp.classList.toggle("paused", !!(R && R.paused));
+  }
+}
+
+/* 运行池面板：列出所有正在执行的项目（多项目并行互不阻塞，各自可暂停/停止） */
+function updateRunBar() {
+  const bar = $("#runBar");
+  if (!bar) return;
+  const act = runningPids();
+  if (!act.length) { bar.style.display = "none"; bar.innerHTML = ""; renderProjListIfVisible(); return; }
+  bar.style.display = "flex";
+  bar.innerHTML = act.map(pid => {
+    const R = Rof(pid), c = state.projects.find(p => p.id === pid);
+    if (!R) return "";
+    const pz = R.paused;
+    const title = c ? c.name : R.name;
+    return `<span class="rb-item"><b>⚡ ${esc(title)}</b>
+      <span class="rb-cur">${esc(R.cur || "")} · ${esc(R.el || "")}</span>
+      ${R.single ? "" : `<button class="mini" onclick="projPause('${pid}')">${pz ? "▶ 继续" : "⏸ 暂停"}</button>`}
+      <button class="mini stop" onclick="projStop('${pid}')">⏹ 停止</button></span>`;
+  }).join("");
+}
+function renderProjListIfVisible() { /* 列表页可见时刷新行状态徽章 */ try { if (!$("#editView") || $("#editView").style.display === "none") renderProjList(); } catch (e) {} }
+function projPause(pid) { togglePause(pid); }
+function projStop(pid) {
+  const R = Rof(pid);
+  if (!R || !R.running) return;
+  R.abort = true;
+  const c = state.projects.find(p => p.id === pid);
+  log(`[${c ? c.name : (R.name || pid)}] 请求中止…`, "warn");
+  // 正在构建中的任务顺带让 Jenkins 终止它（排队中的由 resolveBuild 自查取消）
+  if (R._build) api(`/api/stop_build?job=${encodeURIComponent(R._build.job)}&build=${encodeURIComponent(R._build.num)}`).catch(() => {});
+}
+function backToRunProj() { /* 多项目并行后不再需要切换提示，保留占位防旧引用 */ }
+
+/* ---- 嵌入子项目：按钮 + 深色浮层（替代原生 select 白底下拉） ---- */
+function subProjClose() { const b = $("#subProjBox"); if (b) b.style.display = "none"; }
+function subProjOpen() {
+  const b = $("#subProjBox"), btn = $("#btnSubProj");
+  const ban = descIds(state.curProj);
+  const others = state.projects.filter(p => !ban.has(p.id));
+  const br = btn.getBoundingClientRect();
+  b.style.left = Math.min(br.left, window.innerWidth - 280) + "px";
+  b.style.top = (br.bottom + 4) + "px";
+  b.style.width = "270px";
+  b.innerHTML = others.length
+    ? others.map(p => {
+        const jobs = expandPlanV(p.id).length;
+        return `<div class="sugg-item" data-v="${p.id}"><span class="dot proj"></span><span class="path">${esc(p.name)}</span><span class="leaf">${jobs} 节点</span></div>`;
+      }).join("") + `<div class="sugg-hint">点行嵌入当前项目；执行时在该位置展开</div>`
+    : `<div class="sugg-empty">没有可嵌入的项目（自己和自己嵌套链下的不能嵌）</div>`;
+  b.style.display = "block";
+  $$("#subProjBox .sugg-item").forEach(el => {
+    el.addEventListener("mousedown", e => {
+      e.preventDefault();
+      const id = el.dataset.v;
+      const c = curProj(), child = state.projects.find(x => x.id === id);
+      if (!c || !child) return;
+      c.items.push({ t: "proj", id });
+      log(`已把子项目「${child.name}」嵌入「${c.name}」（执行时在此位置展开）`, "ok");
+      subProjClose();
+      render(); pushProfile();
+    });
+  });
+}
+$("#btnSubProj").onclick = e => {
+  e.stopPropagation();
+  const b = $("#subProjBox");
+  if (b.style.display === "block") subProjClose(); else subProjOpen();
+};
+document.addEventListener("mousedown", e => {
+  const b = $("#subProjBox");
+  if (b && b.style.display === "block" && !b.contains(e.target) && e.target !== $("#btnSubProj")) subProjClose();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") subProjClose(); });
+document.addEventListener("mousedown", e => {
+  const b = $("#newProjBox");
+  if (b && b.style.display === "block" && !b.contains(e.target)) newProjBoxClose();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") newProjBoxClose(); });
+
+/* ---- 任务总览：全部项目的任务汇成一个列表，挨个点开看日志 ---- */
+const DOTC = { SUCCESS: "ok", FAILURE: "bad", UNSTABLE: "un", RUNNING: "run", ABORTED: "off", DISABLED: "off", NOT_BUILT: "off" };
+function taskAllClose() { const b = $("#taskBox"); if (b) b.style.display = "none"; }
+function taskAllOpen() {
+  const b = $("#taskBox"), btn = $("#btnTaskAll");
+  const br = btn.getBoundingClientRect();
+  b.style.left = Math.max(8, Math.min(br.left - 120, window.innerWidth - 400)) + "px";
+  b.style.top = (br.bottom + 4) + "px";
+  b.style.width = "390px";
+  taskAllRender();
+  b.style.display = "block";
+}
+function taskAllRender() {
+  const b = $("#taskBox");
+  const kw = ($("#taskBox input") ? $("#taskBox input").value.trim().toLowerCase().split(/\s+/) : []);
+  const match = t => !kw.length || kw.every(k =>
+    (t.proj + " " + t.job.name + " " + (t.job.label || "")).toLowerCase().includes(k));
+  let n = 0;
+  let html = `<input id="taskKw" placeholder="过滤：项目 / 任务名 / 文件夹，多个用空格" style="width:100%;margin:2px 0 6px">`;
+  state.projects.forEach(p => {
+    const jobs = p.items.filter(x => x.t !== "proj");
+    if (!jobs.length) return;
+    const rows = jobs.map(job => ({ proj: p.name, job })).filter(match);
+    if (!rows.length) return;
+    html += `<div class="tk-proj">▸ ${esc(p.name)} <i>${rows.length}</i></div>`;
+    rows.forEach(({ job }) => {
+      n++;
+      const d = DOTC[job.st] || "";
+      html += `<div class="sugg-item tk-row" data-n="${esc(job.name)}">` +
+        `<span class="dot ${d}"></span>` +
+        `<span class="path">${esc(disp(job.name))}</span>` +
+        (job.buildNum ? `<span class="leaf">#${job.buildNum}</span>` : "") +
+        `<span class="leaf" title="${esc(job.name)}">${esc(job.name.includes("/") ? job.name.split("/").slice(0, -1).join("/") : "根目录")}</span>` +
+        `</div>`;
+    });
+  });
+  html += n
+    ? `<div class="sugg-hint">共 ${n} 个任务 · 点任意一行拉取它最近一次构建的日志</div>`
+    : `<div class="sugg-empty">还没有任务：在各项目里添加 JOB 后这里会汇总</div>`;
+  b.innerHTML = html;
+  const inp = $("#taskKw");
+  if (kw.length) inp.value = kw.join(" ");
+  inp.oninput = () => taskAllRender();
+  if (kw.length) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  $$("#taskBox .tk-row").forEach(el => {
+    el.addEventListener("mousedown", e => {
+      e.preventDefault();
+      const job = state.projects.flatMap(p => p.items).find(x => x.t !== "proj" && x.name === el.dataset.n);
+      if (job) openLog(job);
+    });
+  });
+}
+$("#btnTaskAll").onclick = e => {
+  e.stopPropagation();
+  const b = $("#taskBox");
+  if (b.style.display === "block") taskAllClose(); else taskAllOpen();
+};
+document.addEventListener("mousedown", e => {
+  const b = $("#taskBox");
+  if (b && b.style.display === "block" && !b.contains(e.target) && e.target !== $("#btnTaskAll")) taskAllClose();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") taskAllClose(); });
+
+function renderChain() {
+  const el = $("#chain");
+  el.innerHTML = "";
+  const c = curProj();
+  ((c && c.items) || []).forEach((j, i) => {
+    if (i) {
+      const prev = c.items[i - 1];
+      const parJoin = j.t !== "proj" && j.par && prev.t !== "proj";
+      const a = document.createElement("span");
+      a.className = "arrow" + (parJoin ? " par" : "");
+      a.textContent = parJoin ? "∥" : "→";
+      if (parJoin) a.title = "并行：与上一个任务同阶段同时触发";
+      el.appendChild(a);
+    }
+    const ch = document.createElement("span");
+    ch.className = "chip";
+    ch.draggable = j.t !== "proj";
+    ch.dataset.i = i;
+    if (j.t === "proj") {
+      ch.innerHTML = `<span class="seq" style="background:#3d4d6b">▸</span><span class="n" style="color:#9fb2cf">子项目：${(state.projects.find(x => x.id === j.id) || {}).name || "?"}</span><span class="x" title="移除">✕</span>`;
+    } else if (j.sub) {
+      ch.style.opacity = ".55";
+      ch.innerHTML = `<span class="seq" style="background:#2b4257">└</span><span class="n" title="随父任务执行，不单独构建">${disp(j.name)} <span style="color:#6fa8dc;font-size:10px">随父</span></span><span class="x" title="移除">✕</span>`;
+    } else if (j.par) {
+      ch.innerHTML = `<span class="seq" style="background:#1f4436">⇆</span><span class="n" title="与上一个任务并行执行">${disp(j.name)} <span style="color:#4cc38a;font-size:10px">并行</span></span><span class="x" title="移除">✕</span>`;
+    } else {
+      ch.innerHTML = `<span class="seq">${i + 1}</span><span class="n">${disp(j.name)}${(+j.retry || 0) ? `<span style="color:#d9a441;font-size:10px"> ↻${j.retry}</span>` : ""}</span><span class="x" title="移除">✕</span>`;
+    }
+    el.appendChild(ch);
+  });
+  if (!c || !c.items.length) {
+    el.innerHTML = `<span style="color:var(--dim);font-size:11px">项目里还没有内容：左侧点节点 / 手动添加 JOB / 嵌入子项目</span>`;
+  }
+  bindChainDrag();
+}
+
+/* ---------------- 可用节点（你有权限的全部 job） ---------------- */
+// color -> 状态点：jenkins color 可能带 _anime 后缀（构建中）
+function nodeDot(job) {
+  const c = job.color || "";
+  if (c.includes("_anime")) return "run";                 // 正在构建
+  if (c === "blue") return "ok";                          // 上次成功
+  if (c === "red") return "bad";                          // 上次失败
+  if (c === "yellow") return "warn";                      // 不稳定
+  if (c === "aborted") return "grey";                     // 被中止
+  if (c === "disabled" || job.buildable === false) return "grey";
+  return "";                                              // never built / 未知
+}
+
+function nodeStatusText(job, dot) {
+  if (dot === "run") return "构建中";
+  if (dot === "ok") {
+    const lb = job.lastBuild;
+    if (!lb) return "空闲";
+    if (lb.result === "SUCCESS") return "成功";
+    return lb.building ? "构建中" : (lb.result || "空闲");
+  }
+  if (dot === "bad") return "失败";
+  if (dot === "warn") return "不稳定";
+  if (dot === "grey") return job.buildable === false ? "已禁用" : "未构建/中止";
+  return "未知";
+}
+
+// 全路径里的最后一段（显示名）：team-a/cf-ibp-as → cf-ibp-as
+const leaf = n => String(n || "").split("/").pop();
+/* 同名消歧：叶子名在当前节点清单里有重名时，显示为 "叶子 @父级"，否则只显示叶子名 */
+const disp = n => {
+  const s = String(n || ""); const lf = leaf(s);
+  if (!s.includes("/") || (state.nodes || []).length === 0) return lf;
+  const dup = state.nodes.filter(x => leaf(x.name || x) === lf).length > 1;
+  return dup ? lf + " @" + s.split("/").slice(0, -1).join("/") : lf;
+};
+
+// 当前过滤条件命中的节点（与 renderNodes 同一套规则）
+function filteredNodes() {
+  const kw = ($("#nodeFilter").value || "").trim().toLowerCase();
+  const terms = kw.split(/\s+/).filter(Boolean);
+  if (!terms.length) return state.nodes.slice();
+  return state.nodes.filter(j => {
+    const st = nodeStatusText(j, j._dot);
+    const hay = (j.name + " " + (j.label || "") + " " + (j.folder || "")).toLowerCase();
+    return terms.every(t => hay.includes(t) || st.includes(t));
+  });
+}
+
+function renderNodes() {
+  const box = $("#nodeList");
+  const items = filteredNodes();
+  const kw = ($("#nodeFilter").value || "").trim();
+  const inSet = new Set(state.jobs.map(j => j.name));
+
+  const hit = kw ? `${items.length}/${state.nodes.length}` : `${state.nodes.length}`;
+  $("#nodeCount").textContent = state.nodes.length ? `· ${hit}` : "";
+
+  box.innerHTML = "";
+  if (!items.length) {
+    box.innerHTML = `<div class="nd none">${state.nodes.length
+      ? "没有匹配的节点"
+      : "点右上「连接」后自动拉取你有权限的节点"}</div>`;
+    return;
+  }
+  items.forEach(j => {
+    const dot = j._dot;
+    const d = document.createElement("div");
+    d.className = "nd" + (inSet.has(j.name) ? " in" : "");
+    d.draggable = true;
+    d.title = inSet.has(j.name)
+      ? "已在当前项目构建顺序里（可拖到其他项目）"
+      : "点击加入当前项目，或直接拖到右侧项目";
+    d.innerHTML =
+      `<span class="cdot ${dot}"></span>` +
+      `<span class="nm" title="${j.name}">${j.label || disp(j.name)}</span>` +
+      (j.folder ? `<span class="fld" title="${j.name}">${j.folder}</span>` : "") +
+      `<span style="color:var(--dim);font-size:10px">${nodeStatusText(j, dot)}</span>` +
+      `<button class="nd-run" title="单独执行此节点">▶</button>` +
+      (inSet.has(j.name)
+        ? `<span class="tick">✓已选</span>`
+        : `<span class="plus">+</span>`);
+    d.ondragstart = e => {
+      dragNodeName = j.name;
+      d.classList.add("dragging");
+      e.dataTransfer.setData("text/hip-node", j.name);
+      e.dataTransfer.effectAllowed = "copy";
+      e.stopPropagation();
+    };
+    d.ondragend = () => {
+      dragNodeName = null;
+      d.classList.remove("dragging");
+      $$(".drop-over").forEach(x => x.classList.remove("drop-over"));
+    };
+    d.querySelector(".nd-run").onclick = e => { e.stopPropagation(); runNodeDirect(j.name); };
+    if (!inSet.has(j.name)) {
+      d.onclick = () => addJobByName(j.name);
+    }
+    box.appendChild(d);
+  });
+}
+
+let dragNodeName = null;
+function addNodeToProj(p, nodeName, insertIdx) {
+  if (!p || !nodeName) return false;
+  if ((p.items || []).some(x => x.t !== "proj" && x.name === nodeName)) {
+    log(`「${disp(nodeName)}」已在项目「${p.name}」里`, "warn");
+    return false;
+  }
+  const it = newItem(nodeName);
+  if (typeof insertIdx === "number" && insertIdx >= 0 && insertIdx <= p.items.length) {
+    p.items.splice(insertIdx, 0, it);
+  } else {
+    p.items.push(it);
+  }
+  log(`已将「${disp(nodeName)}」拖入项目「${p.name}」`, "ok");
+  render();
+  pushProfile();
+  if (p.id === state.curProj && state.view === "edit") refresh();
+  return true;
+}
+
+async function loadNodes(silent) {
+  if (!state.has_token) return;
+  try {
+    const d = await api("/api/discover");
+    state.nodes = (d.jobs || []).map(j => ({ ...j, _dot: nodeDot(j) }));
+    renderNodes();
+    if (!silent) log(`拉到 ${state.nodes.length} 个你有权限的节点`, "ok");
+    purgeGhostItems();
+  } catch (e) {
+    if (!silent) log("拉取节点失败：" + e.message, "bad");
+    $("#nodeCount").textContent = "";
+    $("#nodeList").innerHTML = `<div class="nd none">拉取失败：${e.message}</div>`;
+  }
+}
+
+// 清洗死节点：Jenkins 全量清单里查无此名的自动移除（历史上手动存进来的坏名字）
+function purgeGhostItems() {
+  if (!state.nodes.length || !state.projects.length) return;
+  let n = 0, removed = [];
+  state.projects.forEach(p => {
+    const before = p.items.length;
+    p.items = p.items.filter(it => {
+      if (it.t === "proj") return true;
+      const alive = state.nodes.some(j => j.name === it.name);
+      if (!alive) removed.push(p.name + " → " + disp(it.name));
+      return alive;
+    });
+    n += before - p.items.length;
+  });
+  if (n) {
+    removed.forEach(r => log("已清理不存在的节点：" + r, "warn"));
+    render(); pushProfile();
+  }
+}
+
+// 节点状态自动轮询：有构建中的 6 秒一刷，平时 20 秒一刷，全部静默
+let nodePollTimer = null;
+function startNodePoll() {
+  clearInterval(nodePollTimer);
+  const period = state.nodes.some(j => j._dot === "run") ? 6000 : 20000;
+  nodePollTimer = setInterval(async () => {
+    if (!loggedIn || !state.has_token || anyRunning()) return;
+    const wasRun = state.nodes.some(j => j._dot === "run");
+    await loadNodes(true);
+    if (wasRun !== state.nodes.some(j => j._dot === "run")) {
+      startNodePoll();   // 构建开始/结束 → 切换轮询节奏
+    }
+  }, period);
+}
+
+function addJobByName(n) {
+  const c = ensureProj();
+  const name = String(n || "").trim().replace(/^\/+|\/+$/g, "");
+  if (!name) return;
+  const itemNames = () => c.items.filter(x => x.t !== "proj").map(x => x.name);
+  if (!state.nodes.length) {
+    log("节点清单还没加载：先点左侧「发现」拉取你可见的 job，再添加", "warn");
+    return;
+  }
+  // 全路径或叶子名在节点清单里匹配（discover 是全量清单，能加的都能查到）
+  const m = state.nodes.filter(j => j.name === name || (j.label || "") === name);
+  if (m.length > 1) {
+    // 叶子名有重名（不同文件夹下同名 job）→ 全部加入，日志逐个列出全路径
+    const fresh = m.filter(j => !itemNames().includes(j.name));
+    if (!fresh.length) { log(`“${n}” 的 ${m.length} 个同名节点都已在项目里`, "warn"); return; }
+    fresh.forEach(j => {
+      c.items.push(newItem(j.name));
+      log(`“${n}” 同名 ${m.length} 处，已加入：${j.name}`, "acc");
+    });
+    render(); pushProfile(); refresh();
+    return;
+  }
+  if (m.length === 1) {
+    const full = m[0].name;
+    if (itemNames().includes(full)) { log("已存在 " + disp(full), "warn"); return; }
+    c.items.push(newItem(full));
+    render(); pushProfile(); refresh();
+    return;
+  }
+  // 清单里查无此名 → 依次查：是你建的项目 → 嵌入子项目；是你存的链 → 合并进来
+  const target = state.projects.find(p => p.name === name);
+  if (target) {
+    if (target.id === c.id) { log(`「${name}」就是当前项目，不能嵌套自己`, "warn"); return; }
+    if (descIds(target.id).has(c.id)) {
+      log(`「${name}」下面已经嵌了当前项目，再嵌回去会成环，已拦下`, "bad");
+      return;
+    }
+    if (c.items.some(it => it.t === "proj" && it.id === target.id)) {
+      log(`「${name}」已嵌入当前项目，不重复加`, "warn"); return;
+    }
+    c.items.push({ t: "proj", id: target.id });
+    const plan = expandPlan(target.id);
+    log(`「${name}」是你建的项目，已作为子项目嵌入（执行时展开 ${plan.length} 个节点：${plan.map(j => disp(j.name)).join("、")}）`, "acc");
+    render(); pushProfile(); refresh();
+    return;
+  }
+  const kw = name.toLowerCase();
+  const hint = state.nodes.filter(j =>
+    (j.label || "").toLowerCase().includes(kw) || j.name.toLowerCase().includes(kw)).slice(0, 8);
+  if (hint.length) {
+    log(`没有叫「${name}」的 job，未加入。含「${name}」的有（敲完整叶子名）：` +
+      hint.map(j => disp(j.name)).join("、"), "warn");
+  } else {
+    log(`Jenkins 里没有「${name}」这个 job，未加入。建项目请点顶部「＋ 新建项目」`, "bad");
+  }
+}
+
+function bindChainDrag() {
+  let dragIdx = null;
+  const items = () => (curProj() || {}).items || [];
+  $$("#chain .chip").forEach(el => {
+    el.ondragstart = e => {
+      dragIdx = +el.dataset.i;
+      el.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.stopPropagation();
+    };
+    el.ondragend = () => {
+      el.classList.remove("dragging");
+      $$("#chain .chip").forEach(x => x.classList.remove("over"));
+    };
+    el.ondragover = e => { e.preventDefault(); el.classList.add("over"); };
+    el.ondragleave = () => el.classList.remove("over");
+    el.ondrop = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove("over");
+      const to = +el.dataset.i;
+      if (dragNodeName) {
+        addNodeToProj(ensureProj(), dragNodeName, to);
+        dragNodeName = null;
+        return;
+      }
+      if (dragIdx === null || dragIdx === to) return;
+      const arr = items();
+      const [m] = arr.splice(dragIdx, 1);
+      arr.splice(to, 0, m);
+      render(); pushProfile();
+    };
+    const x = el.querySelector(".x");
+    if (x) x.onclick = e => {
+      e.stopPropagation();
+      items().splice(+el.dataset.i, 1);
+      render(); pushProfile();
+    };
+  });
+}
+
+function bindDrag() {
+  let dragIdx = null;
+  const items = () => (curProj() || {}).items || [];
+  $$(".job").forEach(el => {
+    el.ondragstart = e => {
+      dragIdx = +el.dataset.i;
+      el.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+    };
+    el.ondragend = () => {
+      el.classList.remove("dragging");
+      $$(".job").forEach(x => x.classList.remove("over"));
+    };
+    el.ondragover = e => { e.preventDefault(); el.classList.add("over"); };
+    el.ondragleave = () => el.classList.remove("over");
+    el.ondrop = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove("over");
+      const to = +el.dataset.i;
+      if (dragNodeName) {
+        addNodeToProj(ensureProj(), dragNodeName, to);
+        dragNodeName = null;
+        return;
+      }
+      if (dragIdx === null || dragIdx === to) return;
+      const arr = items();
+      const [m] = arr.splice(dragIdx, 1);
+      arr.splice(to, 0, m);
+      render(); pushProfile();
+    };
+  });
+
+  const jl = $("#jobList");
+  if (jl) {
+    jl.ondragover = e => {
+      if (!dragNodeName) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      jl.classList.add("drop-over");
+    };
+    jl.ondragleave = e => {
+      if (!jl.contains(e.relatedTarget)) jl.classList.remove("drop-over");
+    };
+    jl.ondrop = e => {
+      if (!dragNodeName) return;
+      e.preventDefault();
+      jl.classList.remove("drop-over");
+      addNodeToProj(ensureProj(), dragNodeName);
+      dragNodeName = null;
+    };
+  }
+
+  $$(".job select.retry").forEach(s => {
+    s.onchange = () => {
+      const j = items()[+s.dataset.i];
+      if (!j) return;
+      j.retry = +s.value || 0;
+      pushProfile(); renderChain();
+      log(`${disp(j.name)} 失败重试次数设为 ${j.retry}`, "dim");
+    };
+  });
+
+  $$("[data-act]").forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      const i = +b.dataset.i, act = b.dataset.act;
+      const arr = items();
+      if (act === "del") {
+        arr.splice(i, 1); render(); pushProfile();
+      } else if (act === "param") {
+        const j = arr[i];
+        if (!j || j.t === "proj") return;
+        j._openParam = !j._openParam;
+        render();
+        if (j._openParam) {
+          const inp = document.querySelector(`#jobList .job[data-i="${i}"] + .params input`);
+          if (inp) { inp.focus(); }
+        }
+      } else if (act === "par") {
+        const j = arr[i];
+        if (!j || j.t === "proj") { log("子项目不能并入并行阶段", "warn"); return; }
+        if (!j.par && i === 0) { log("第一个任务就是第一阶段，没有可并行的对象", "warn"); return; }
+        if (!j.par && arr[i - 1].t === "proj") { log("并行要挂在普通任务后，前一项是子项目", "warn"); return; }
+        if (!j.par && arr[i - 1].sub) { log("上一个任务是子任务（随父执行），不能与它并行", "warn"); return; }
+        j.par = !j.par;
+        if (j.par) j.sub = false;
+        log(j.par
+          ? `${disp(j.name)} 已并入上一个任务的并行阶段：同时触发，都完成才进下一阶段`
+          : `${disp(j.name)} 已拆出独立阶段`, "acc");
+        render(); pushProfile();
+      } else if (act === "sub") {
+        const j = arr[i];
+        if (!j || j.t === "proj") return;
+        if (!j.sub && i === 0) { log("第一个任务没有父任务，不能挂子", "warn"); return; }
+        if (!j.sub && arr[i - 1] && arr[i - 1].t === "proj") { log("子任务要挂在普通任务下，前一项是子项目", "warn"); return; }
+        if (!j.sub && arr[i - 1] && arr[i - 1].sub) { log("只能挂在父任务下（上一个任务已是子任务）", "warn"); return; }
+        j.sub = !j.sub;
+        if (j.sub) j.par = false;
+        const parent = arr[i - 1];
+        log(j.sub
+          ? `${disp(j.name)} 已挂为「${parent ? disp(parent.name) : "?"}」的子任务：随父执行，不再单独构建`
+          : `${disp(j.name)} 已恢复为独立任务`, "acc");
+        render(); pushProfile();
+      } else if (act === "build") {
+        runOne(arr[i]);
+      } else if (act === "log") {
+        const j = arr[i];
+        if (j && j.name) { $("#logJob").value = j.name; openLog(j); }
+      }
+    };
+  });
+}
+
+/* ---------------- 个人配置（存服务端，按账号隔离） ---------------- */
+let pushTimer = null;
+function pushProfile() {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => {
+    try {
+      await api("/api/profile", {
+        method: "POST",
+        body: JSON.stringify({
+          projects: state.projects,
+          curProj: state.curProj,
+          auto: $("#auto").checked,
+          stopfail: $("#stopfail").checked,
+          base: state.base,
+        }),
+      });
+    } catch (e) { /* 静默，不打断操作 */ }
+  }, 400);
+}
+
+async function pullProfile() {
+  const p = await api("/api/profile");
+  state.base = p.base || state.base;
+  state.jenkins_user = p.jenkins_user || "";
+  state.has_token = !!p.has_token;
+  state.projects = Array.isArray(p.projects) && p.projects.length ? p.projects : [];
+  if (!state.projects.length) {
+    // 兼容旧数据：把平铺 jobs 包成一个默认项目
+    state.projects = [{ id: "p" + Date.now().toString(36), name: "默认项目",
+      items: (p.jobs || []).map(j => newItem(j.name, j.params)) }];
+  }
+  state.curProj = (p.curProj && state.projects.some(x => x.id === p.curProj))
+    ? p.curProj : state.projects[0].id;
+  syncJobs();
+  $("#auto").checked = p.auto !== false;
+  $("#stopfail").checked = p.stopfail !== false;
+  $("#base").value = state.base;
+  renderCred();
+}
+
+function renderCred() {
+  const b = $("#credBadge");
+  if (state.has_token) {
+    b.className = "badge";
+    b.textContent = "已连 " + (state.user || "");
+    b.title = "点「连接」验证";
+  } else {
+    b.className = "badge warn";
+    b.textContent = "未配置凭据";
+    b.title = "点右上「设置」填写";
+  }
+}
+
+/* ---------------- 认证 ---------------- */
+let baseLocked = true;   // 保留兼容，不再使用展开/收起
+
+async function boot() {
+  // 先把服务器上保存的 Jenkins 地址读出来，登录页改地址时要用
+  try {
+    const b = await fetch("/api/settings/base").then(r => r.json());
+    if (b && b.base) { state.base = b.base; renderBase(); }
+  } catch (e) { /* 忽略，用默认值 */ }
+  const s = await api("/api/session").catch(() => null);
+  if (s && s.logged_in) { onLoggedIn(s); return; }
+  // 没有会话：有记住的账号就用服务端存好的 Token 自动登录（密码不出服务端）
+  const lu = localStorage.getItem("hip_last_user");
+  if (lu) {
+    try {
+      await api("/api/relogin", { method: "POST", body: JSON.stringify({ user: lu }) });
+      const s2 = await api("/api/session");
+      onLoggedIn(s2);
+      log(`已自动登录：${lu}（退出登录会解除记住）`, "ok");
+      return;
+    } catch (e) {
+      try { localStorage.removeItem("hip_last_user"); } catch (x) {}
+    }
+  }
+  showAuth();
+}
+
+function renderBase() {
+  $("#ab").value = state.base;
+  $("#aStatus").textContent = state.user ? state.user : "未登录";
+}
+
+function showAuth(user) {
+  $("#authMask").classList.add("show");
+  $("#baseEdit").style.display = "";
+  renderBase();
+  if (user) { $("#aStatus").textContent = user; }
+  // 上次登录过的用户名自动填上；密码由浏览器密码管理器回填
+  const lu = localStorage.getItem("hip_last_user");
+  if (lu && !$("#au").value) { $("#au").value = lu; $("#ap").focus(); }
+  else { $("#au").focus(); }
+}
+
+async function saveBase() {
+  const base = $("#ab").value.trim().replace(/\/$/, "");
+  $("#aerr").textContent = "";
+  if (!base) { $("#aerr").textContent = "Jenkins 地址不能为空"; return; }
+  try {
+    const r = await api("/api/base", { method: "POST", body: JSON.stringify({ base }) });
+    state.base = r.base;
+    $("#baseEdit").style.display = "none";
+    renderBase();
+    $("#aerr").innerHTML = '<span class="ok">地址已保存' +
+      (r.jenkins_version ? "，Jenkins " + r.jenkins_version : "") + "</span>";
+  } catch (e) {
+    $("#aerr").textContent = e.message;
+  }
+}
+
+async function doAuth(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();   // form submit 事件也要拦
+  const u = $("#au").value.trim(), p = $("#ap").value;
+  const base = ($("#ab").value || state.base || "").trim().replace(/\/$/, "");
+  $("#aerr").textContent = "";
+  if (!base) { $("#aerr").textContent = "Jenkins 地址不能为空"; $("#ab").focus(); return; }
+  if (!/^https?:\/\//i.test(base)) { $("#aerr").textContent = "Jenkins 地址要以 http:// 或 https:// 开头"; $("#ab").focus(); return; }
+  if (!u || !p) { $("#aerr").textContent = "用户名和密码都要填"; return; }
+  state.base = base;
+  $("#btnAuth").disabled = true;
+  $("#btnAuth").textContent = "验证中…";
+  try {
+    const r = await api("/api/login", {
+      method: "POST", body: JSON.stringify({ user: u, pass: p, base }),
+    });
+    $("#authMask").classList.remove("show");
+    $("#ap").value = "";
+    window.__lastUser = r.user || u;
+    // 记住用户名（只存用户名，密码交给浏览器密码管理器）
+    try { localStorage.setItem("hip_last_user", window.__lastUser); } catch (e) {}
+    const s = await api("/api/session");
+    onLoggedIn(s);
+  } catch (e) {
+    $("#aerr").textContent = e.message;
+  } finally {
+    $("#btnAuth").disabled = false;
+    $("#btnAuth").textContent = "登录";
+  }
+}
+
+let loggedIn = false;
+async function onLoggedIn(s) {
+  loggedIn = true;
+  $("#authMask").classList.remove("show");
+  window.__lastUser = s.user;
+  state.user = s.user;
+  state.display = s.user;
+  state.isAdmin = !!s.is_admin;
+  state.base = s.base || state.base;
+  state.jenkins_user = s.jenkins_user || s.user;
+  state.has_token = !!s.has_token;
+  renderBase();
+  $("#meName").textContent = "· " + state.user;
+  $("#acName").value = state.user;
+  $("#setWho").textContent = state.user + "（Jenkins 账号）";
+  setWho(state.has_token ? "已连 Jenkins" : "待配置", null);
+  try {
+    await pullProfile();
+    render();
+    const p = await fetch("/api/ping?url=" + encodeURIComponent(state.base)).then(r => r.json());
+    if (p.ok) log(`Jenkins 可达，版本 ${p.version}`, "ok");
+    else log("Jenkins 不可达：" + p.error, "bad");
+    if (state.has_token) connect();
+    else log("还没配 API Token，点右上「设置」填。", "warn");
+    startNodePoll();   // 登录后开始节点状态轮询
+  } catch (e) {
+    log("加载配置失败：" + e.message, "bad");
+  }
+}
+
+async function logout() {
+  // 主动退出 = 明确不要自动登录：清掉记住的账号
+  try { localStorage.removeItem("hip_last_user"); } catch (e) {}
+  await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
+  location.reload();
+}
+
+/* ---------------- 设置 ---------------- */
+function openSet(tab = "jk") {
+  switchTab(tab);
+  $("#setMask").classList.add("show");
+  $("#sBase").value = state.base;
+  $("#sUser").textContent = "登录身份：" + (state.user || "—") + "（就是 Jenkins 账号，权限由 Jenkins 决定）";
+  $("#sToken").value = "";
+  $("#sTokHint").textContent = state.has_token ? "已保存" : "未设置";
+  $("#sTokHint").className = "badge" + (state.has_token ? "" : " warn");
+  $("#sErr").textContent = "";
+  loadAiConfig();
+}
+function switchTab(t) {
+  $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  ["jk", "ai", "ac"].forEach(k => {
+    const el = $("#tab-" + k);
+    if (el) el.style.display = (k === t) ? "" : "none";
+  });
+}
+async function saveJk(testOnly) {
+  const base = $("#sBase").value.trim().replace(/\/$/, "");
+  const jt = $("#sToken").value.trim();
+  $("#sErr").textContent = "";
+  if (!base) { $("#sErr").textContent = "Jenkins 地址必填"; return; }
+  if (!jt && !state.has_token) { $("#sErr").textContent = "首次配置必须填密码或 API Token"; return; }
+  try {
+    await api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ base, jenkins_token: jt ? jt : null }),
+    });
+    state.base = base;
+    if (jt) state.has_token = true;
+    $("#base").value = base;
+    $("#sTokHint").textContent = state.has_token ? "已保存" : "未设置";
+    renderCred();
+    const w = await api("/api/ping-auth", { method: "POST", body: "{}" });
+    setWho("已连接：" + (w.name || state.user), true);
+    const extra = (w.authorities || []).filter(a => a !== "authenticated");
+    log(`凭据有效：${w.name || state.user}${extra.length ? " · 权限 " + extra.join(",") : ""}`, "ok");
+    if (!testOnly) { $("#setMask").classList.remove("show"); refresh(); }
+    else $("#sErr").innerHTML = '<span class="ok">验证通过</span>';
+  } catch (e) {
+    $("#sErr").textContent = e.message;
+    setWho("凭据无效", false);
+  }
+}
+
+/* ---------------- Jenkins 操作 ---------------- */
+async function connect() {
+  if (!state.has_token) {
+    log("先在「设置」里填 Jenkins 密码或 API Token", "warn");
+    openSet("jk");
+    return;
+  }
+  try {
+    const w = await api("/api/ping-auth", { method: "POST", body: "{}" });
+    setWho("已连接：" + (w.name || state.user), true);
+    log("连接成功：" + (w.name || state.user), "ok");
+    loadNodes();      // 连接成功即拉取可用节点
+    refresh();
+  } catch (e) {
+    setWho("连接失败", false);
+    log("连接失败：" + e.message, "bad");
+  }
+}
+
+async function refresh() {
+  if (!state.has_token) return;
+  const names = state.jobs.map(j => j.name).filter(Boolean);
+  if (!names.length) return;
+  try {
+    const d = await api("/api/jobs?names=" + encodeURIComponent(names.join(",")));
+    (d.jobs || []).forEach(info => {
+      const j = state.jobs.find(x => x.name === info.name);
+      if (!j) return;
+      if (info.missing) { j.missing = true; j.forbidden = false; j.st = null; return; }
+      if (info.forbidden) { j.forbidden = true; j.missing = false; j.st = null; return; }
+      j.missing = false; j.forbidden = false;
+      const lb = info.lastBuild;
+      j.buildNum = lb ? lb.number : null;
+      j.st = lb ? (lb.building ? "RUNNING" : lb.result) : null;
+      j.paramNames = info.paramNames || [];
+    });
+    render();
+  } catch (e) {
+    log("刷新失败：" + e.message, "bad");
+  }
+}
+
+async function trigger(job) {
+  const p = parseParams(job.params);
+  const d = await api("/api/build", {
+    method: "POST",
+    body: JSON.stringify({ job: job.name, params: p }),
+  });
+  if (d.error) throw new Error(d.error + " " + (d.detail || ""));
+  return d.location || "";
+}
+
+async function resolveBuild(job, loc, R) {
+  if (!loc || loc.includes("/queue/item/")) {
+    if (!loc) return "lastBuild";
+    log(`⏳ [${R.name}] ${disp(job.name)} 已提交，等待 Jenkins 分配 executor…`, "dim");
+    // 记下提交时的构建号基线：队列项出队后 Jenkins 会把它变成 404，
+    // 那时就靠「lastBuild 号 > 基线」识别出我们的构建已经开跑
+    let baselineNum = 0;
+    try {
+      const last = await api("/api/status?job=" + encodeURIComponent(job.name) + "&build=lastBuild");
+      if (last && last.number) baselineNum = last.number;
+      if (last && last.number && !last.building && last.result)
+        log(`ℹ️ [${R.name}] ${disp(job.name)} 上一次构建 #${last.number} = ${last.result}（已结束）；现在排队的是本次新提交`, "dim");
+      else if (last && last.building)
+        log(`ℹ️ [${R.name}] ${disp(job.name)} 上一次构建 #${last.number} 还在跑；本次提交排在它后面`, "dim");
+    } catch (e) {}
+    const q0 = Date.now(); let qhb = 0;
+    const afterBaseline = async () => {
+      // 队列项没了：查 lastBuild，号变大了 = 我们的构建已出队（甚至已跑完）
+      const d = await api("/api/status?job=" + encodeURIComponent(job.name) + "&build=lastBuild");
+      if (d && d.url && d.number && d.number > baselineNum) return d.url;
+      return null;
+    };
+    for (let i = 0; i < 300; i++) {
+      if (R.abort) { // 用户停止：取消 Jenkins 队列项再退出
+        let qcx = null;
+        try {
+          const c = await api("/api/queue_cancel?loc=" + encodeURIComponent(loc));
+          qcx = !!(c && c.ok);
+          log(`[${R.name}] 已向 Jenkins 发送取消排队项请求${qcx ? "（成功）" : ""}`, "dim");
+        } catch (e) {
+          qcx = false;
+          log(`⚠️ [${R.name}] Jenkins 排队项取消失败：${e && e.message || e}；该构建可能仍会被 Jenkins 安排执行`, "warn");
+        }
+        throw new Error(qcx ? "用户中止（排队项已取消）" : "用户中止（排队项未能取消，Jenkins 可能仍会执行这次构建）");
+      }
+      let url = null, qwhy = null;
+      try {
+        const q = await api("/api/queue?loc=" + encodeURIComponent(loc));
+        if (q.executable && q.executable.url) return q.executable.url;
+        if (q.cancelled) throw new Error("队列中被取消");
+        qwhy = q.why || null;
+        if (q.gone) url = await afterBaseline();
+      } catch (e) {
+        if (String(e.message || e).includes("被取消")) throw e;
+        url = await afterBaseline();   // 队列查询挂了也走兜底
+      }
+      if (url) return url;
+      const sec = Math.round((Date.now() - q0) / 1000);
+      const slot = Math.floor(sec / 30);
+      if (slot > qhb) {
+        qhb = slot;
+        log(`⏳ [${R.name}] ${disp(job.name)} 本次提交排队中… 已等 ${sec}s${qwhy ? `（Jenkins：${qwhy}）` : ""}`, "dim");
+      }
+      await sleep(1500);
+    }
+    const waited = Math.round((Date.now() - q0) / 1000);
+    throw new Error(`排队超时：等了 ${waited}s Jenkins 一直没分配 executor（通常=executor 全忙、job 被上游依赖卡住、或被管理员静默挂起），已放弃` +
+      `；可去 Jenkins 首页看队列，或稍后重跑`);
+  }
+  return loc;
+}
+
+async function watchBuild(job, buildRef, label, R) {
+  const t0 = Date.now();
+  let hb = 0, errs = 0;
+  while (true) {
+    if (R.abort) throw new Error("用户中止");
+    let d;
+    try {
+      d = await api(`/api/status?job=${encodeURIComponent(job.name)}&build=${encodeURIComponent(buildRef.split("/").filter(Boolean).pop() || "lastBuild")}`);
+      errs = 0;
+    } catch (e) {
+      // 连续 2 分钟查不到状态就放弃（server 重启/会话过期/构建记录被清），避免无限转圈
+      if (++errs > 40) throw new Error(`构建状态连续查询失败（${e && e.message || e}），已停止等待`);
+      await sleep(3000); continue;
+    }
+    if (d.building) {
+      job.st = "RUNNING"; job.buildNum = d.number;
+      R._build = { job: job.name, num: String(d.number) };
+      R.cur = `${disp(job.name)} #${d.number}`;
+      const sec = Math.round((Date.now() - t0) / 1000);
+      R.el = sec + "s";
+      const slot = Math.floor(sec / 30);
+      if (slot > hb) { hb = slot; log(`⏳ [${R.name}] ${disp(job.name)} #${d.number} 构建中… 已跑 ${sec}s`, "dim"); }
+      render();
+    } else {
+      job.st = d.result;
+      job.buildNum = d.number;
+      R._build = null;
+      R.cur = `${disp(job.name)} → ${d.result}`;
+      render();
+      const dur = ((d.duration || 0) / 1000).toFixed(1);
+      log(`${label} [${R.name}] ${disp(job.name)} #${d.number} → ${d.result}  用时 ${dur}s`,
+          d.result === "SUCCESS" ? "ok" : "bad");
+      return d.result;
+    }
+    await sleep(2500);
+  }
+}
+
+async function openLog(job) {
+  const build = job.buildNum || "lastBuild";
+  log(`—— 拉取 ${disp(job.name)} #${build} 的 console ——`, "dim");
+  try {
+    const txt = await api(`/api/console?job=${encodeURIComponent(job.name)}&build=${encodeURIComponent(build)}`);
+    const el = $("#log");
+    const pre = document.createElement("div");
+    pre.style.cssText = "border-left:2px solid #2c58b8;padding-left:10px;margin:6px 0;color:#9aa7ba;max-height:40vh;overflow:auto;background:#0b0d11";
+    pre.textContent = typeof txt === "string" ? txt : JSON.stringify(txt);
+    el.appendChild(pre);
+    el.scrollTop = el.scrollHeight;
+  } catch (e) {
+    log("拉日志失败：" + e.message, "bad");
+  }
+}
+
+// 触发 + 等结果；失败按 job.retry 自动重试（UNSTABLE 也触发重试）
+async function runJobAttempts(job, label, R) {
+  const tries = 1 + (+job.retry || 0);
+  let res = null;
+  for (let a = 1; a <= tries; a++) {
+    if (a > 1) log(`${label} [${R.name}] ${disp(job.name)} 失败，自动重试 ${a - 1}/${tries - 1}…`, "warn");
+    const loc = await trigger(job);
+    job.st = "RUNNING"; render();
+    const ref = await resolveBuild(job, loc, R);
+    res = await watchBuild(job, ref, label, R);
+    if (res === "SUCCESS") return res;
+    if (a < tries) await sleep(3000);   // 重试前缓 3 秒
+  }
+  return res || "FAILURE";
+}
+
+/* ---------------- 执行流可视化：每项目一块，多项目并行互不干扰 ---------------- */
+function renderFlow(stages, pid) {
+  const f = $("#flow");
+  f.style.display = "flex";
+  // 同项目重跑：先移除旧块
+  const old = f.querySelector(`.flow-proj[data-pid="${pid}"]`);
+  if (old) old.remove();
+  const cp = state.projects.find(p => p.id === pid);
+  const r = Rof(pid);
+  const title = cp ? cp.name : (r ? r.name : pid);
+  const flat = [];
+  stages.forEach(stg => stg.forEach(j => flat.push(j)));
+  let html = `<div class="flow-proj" data-pid="${pid}">` +
+    `<div class="flow-h"><span class="fh-name">📦 ${esc(title)}</span>` +
+    `<span class="fh-cur" data-cur>—</span><span class="fh-el" data-el></span>` +
+    `<button class="fh-close" title="关闭此条执行流">✕</button></div><div class="flow-stages">`;
+  stages.forEach((stg, s) => {
+    const multi = stg.length > 1;
+    html += `<span class="fp-stage" data-s="${s}">` +
+      `<span class="fp-sno">${multi ? "⇆ 并行" : "阶段"}</span>` +
+      stg.map((j, k) => {
+        const i = j._fi;
+        return `<span class="fp-pill pend" data-i="${i}" title="${esc(j.name)}">${esc(disp(j.name))}` +
+          ((+j.retry || 0) ? `<i class="fp-r">↻${j.retry}</i>` : "") + `</span>` +
+          (multi && k < stg.length - 1 ? `<span class="fp-sep">∥</span>` : "");
+      }).join("") + `</span>`;
+    if (s < stages.length - 1) html += `<span class="fp-sep">→</span>`;
+  });
+  html += `</div></div>`;
+  f.insertAdjacentHTML("beforeend", html);
+  const blk = f.querySelector(`.flow-proj[data-pid="${pid}"]`);
+  const clsBtn = blk && blk.querySelector(".fh-close");
+  if (clsBtn) clsBtn.onclick = () => { blk.remove(); if (!f.querySelector(".flow-proj")) f.style.display = "none"; };
+  updateFlowGroups();
+}
+function flowStep(pid, i, st) {
+  const el = document.querySelector(`#flow .flow-proj[data-pid="${pid}"] .fp-pill[data-i="${i}"]`);
+  if (el) el.className = "fp-pill " + st;
+  updateFlowGroups();
+}
+function updateFlowGroups() {
+  $$("#flow .flow-proj").forEach(blk => {
+    $$(`.fp-stage`, blk).forEach(g => {
+      const pills = $$(".fp-pill", blk).filter(p => g.contains(p));
+      if (!pills.length) return;
+      if (pills.some(p => p.classList.contains("run"))) g.className = "fp-stage act";
+      else if (pills.some(p => p.classList.contains("bad"))) g.className = "fp-stage err";
+      else if (pills.every(p => p.classList.contains("ok") || p.classList.contains("reuse"))) g.className = "fp-stage done";
+      else g.className = "fp-stage";
+    });
+  });
+}
+function finalizeFlow(pid) {
+  // 收尾：还没点亮过的节点标记为未执行（中止/暂停/失败即停时）
+  $$(`#flow .flow-proj[data-pid="${pid}"] .fp-pill`).forEach(p => { if (p.classList.contains("pend")) p.classList.add("skip"); });
+  const blk = document.querySelector(`#flow .flow-proj[data-pid="${pid}"]`);
+  if (blk) blk.classList.add("fin");
+  updateFlowGroups();
+}
+
+/* ---------------- 运行池：每个项目一份独立运行态，可多项目同时构建 ---------------- */
+const RUNS = {};   // pid -> {running, abort, paused, pid, name, cur, el, _build, t0}
+function Rof(pid) { return RUNS[pid]; }
+function anyRunning() { return Object.values(RUNS).some(r => r.running); }
+function runningPids() { return Object.keys(RUNS).filter(p => RUNS[p].running); }
+
+/* ---------------- AI 智能构建：分析重复节点，复用构建结果不重复构建 ---------------- */
+async function runAllSmart(pid) {
+  const cp = state.projects.find(x => x.id === pid);
+  if (!cp) { log("项目不存在", "warn"); return; }
+  if (Rof(pid)?.running) { log(`「${cp.name}」已在执行中`, "warn"); return; }
+  const others = runningPids().filter(p => p !== pid && !p.startsWith("__node__"));
+  // 正在跑的项目排前（它们是先提交构建的），本项目排后 → 重复节点由本项目复用
+  const pids = [...others, pid];
+  let plan;
+  try {
+    plan = await api("/api/ai_plan", { method: "POST", body: JSON.stringify({ pids, running: others }) });
+  } catch (e) {
+    log(`🤖 [AI] 分析服务失败，退回普通执行：${e.message}`, "warn");
+    return runAll(pid);
+  }
+  log(`🤖 [AI 分析] ${plan.report}`, plan.dup ? "acc" : "acc");
+  if (!plan.dup) return runAll(pid);
+  const mine = (plan.plan || {})[pid] || [];
+  const reuseMap = {};
+  mine.forEach(r => { if (r.reuse) reuseMap[r.name] = r.reuse_from_name || r.reuse_from; });
+  return runAll(pid, { reuse: reuseMap });
+}
+
+// 复用模式：别人（先提交的项目）正在构建同一个 job，等它出结果，不重复提交
+async function waitReuse(job, R) {
+  const j = state.jobs.find(x => x.name === job.name);
+  const t0 = Date.now();
+  for (let i = 0; i < 1200; i++) {   // 最多等 40 分钟
+    if (R.abort) throw new Error("用户中止");
+    const st = j ? j.st : null;
+    if (st && st !== "RUNNING") {
+      const from = job._reuse;
+      log(`♻ [${R.name}] ${disp(job.name)} 复用「${from}」的构建结果：${st}`, st === "SUCCESS" ? "ok" : "warn");
+      job.buildNum = j ? j.buildNum : undefined;
+      return st;
+    }
+    await sleep(2000);
+  }
+  return "复用超时（40 分钟内没有等到重复任务的结果）";
+}
+
+async function runNodeDirect(name) {
+  if (!state.has_token) { log("请先连接 Jenkins", "warn"); return; }
+  const pid = "__node__" + name;
+  if (Rof(pid)?.running) { log(`节点「${disp(name)}」已在执行中`, "warn"); return; }
+  const existing = curProj()?.items?.find(x => x.t !== "proj" && x.name === name);
+  const job = existing ? { ...existing } : { name, params: "", retry: 0 };
+  const R = RUNS[pid] = { running: true, abort: false, paused: false, single: true, pid, name: "单节点: " + disp(name), cur: "—", el: "0s", _build: null, t0: Date.now() };
+  updateRunBar();
+  const t0 = Date.now();
+  try {
+    log(`▶ [${R.name}] 单独执行 ${disp(name)}${(+job.retry || 0) ? `（失败重试 ×${job.retry}）` : ""}`, "acc");
+    renderFlow([[{ ...job, _fi: 0 }]], pid);
+    flowStep(pid, 0, "run");
+    const res = await runJobAttempts(job, "▶", R);
+    flowStep(pid, 0, res === "SUCCESS" ? "ok" : "bad");
+    if (res !== "SUCCESS") finalizeFlow(pid);
+  } catch (e) {
+    log(`✖ [${R.name}] ${disp(name)} 失败：${e.message}`, "bad");
+    job.st = "FAILURE";
+    flowStep(pid, 0, "bad");
+  } finally {
+    if (existing) { existing.st = job.st; existing.buildNum = job.buildNum; }
+    R.running = false;
+    R.cur = "单发结束"; R.el = Math.round((Date.now() - t0) / 1000) + "s";
+    finalizeFlow(pid);
+    updateRunBar();
+    render();
+    loadNodes(true);
+  }
+}
+
+async function runOne(job) {
+  const pid = state.curProj;
+  if (Rof(pid)?.running) { log("该项目已在执行中", "warn"); return; }
+  const R = RUNS[pid] = { running: true, abort: false, paused: false, pid, name: curProj().name, cur: "—", el: "0s", _build: null, t0: Date.now() };
+  updateRunBar();
+  const t0 = Date.now();
+  try {
+    log(`▶ [${R.name}] 单发 ${disp(job.name)}${(+job.retry || 0) ? `（失败重试 ×${job.retry}）` : ""}`, "acc");
+    renderFlow([[{ ...job, _fi: 0 }]], pid);
+    flowStep(pid, 0, "run");
+    const res = await runJobAttempts(job, "▶", R);
+    flowStep(pid, 0, res === "SUCCESS" ? "ok" : "bad");
+    if (res !== "SUCCESS") finalizeFlow(pid);
+  } catch (e) {
+    log(`✖ [${R.name}] ${disp(job.name)} 失败：${e.message}`, "bad");
+    job.st = "FAILURE"; render();
+    flowStep(pid, 0, "bad");
+  } finally {
+    R.running = false;
+    R.cur = "单发结束"; R.el = Math.round((Date.now() - t0) / 1000) + "s";
+    finalizeFlow(pid);
+    updateRunBar();
+    render();
+  }
+}
+
+async function runAll(pid, opts) {
+  const target = pid || state.curProj;
+  const cp = state.projects.find(x => x.id === target);
+  if (!cp) { log("项目不存在", "warn"); return; }
+  if (Rof(target)?.running) { log(`「${cp.name}」已在执行中`, "warn"); return; }
+  const auto = $("#auto").checked;
+  const stopFail = $("#stopfail").checked;
+  const flat = expandPlanV(target).filter(j => j.name);
+  if (!flat.length) { log(`项目「${cp.name}」是空的：加任务或嵌入子项目后再跑`, "warn"); return; }
+  flat.forEach((j, i) => { j._fi = i; j._reuse = (opts && opts.reuse && opts.reuse[j.name]) || null; });
+  // 工作流阶段分组：par 任务并入上一阶段（并行），其余各成阶段
+  const stages = [];
+  flat.forEach(j => {
+    const last = stages[stages.length - 1];
+    if (j.par && last) last.push(j); else stages.push([j]);
+  });
+
+  log(`━━━ [${cp.name}] 执行：${stages.length} 个阶段 / ${flat.length} 个节点 ━━━`, "acc");
+  log("    " + stages.map(stg => stg.length > 1 ? `(${stg.map(j => disp(j.name)).join(" ∥ ")})` : disp(stg[0].name)).join(" → "), "dim");
+  renderFlow(stages, target);
+
+  const outcome = {};   // _fi -> "SUCCESS" | 结果串 | "错误：..."（结束后打进度总结）
+  const R = RUNS[target] = { running: true, abort: false, paused: false, pid: target, name: cp.name, cur: "—", el: "0s", _build: null, t0: Date.now() };
+  updateRunBar();
+  const t0 = Date.now();
+  let done = 0;
+  for (let s = 0; s < stages.length; s++) {
+    if (R.abort) { log(`[${R.name}] 已中止`, "warn"); break; }
+    // 暂停闸门：上一阶段结束后若处于暂停态，挂在这里等「继续」
+    while (R.paused && !R.abort) await sleep(300);
+    if (R.abort) { log(`[${R.name}] 已中止`, "warn"); break; }
+    const stg = stages[s];
+    if (stg.length === 1) {
+      const job = stg[0];
+      R.cur = disp(job.name) + " (" + (++done) + "/" + flat.length + ")";
+      render();
+      if (job._reuse) {
+        // AI 复用：不重复提交，等先提交的项目跑完拿结果
+        flowStep(target, job._fi, "run");
+        log(`♻ [${R.name}] ${disp(job.name)} 与「${job._reuse}」重复，等待复用其结果…`, "dim");
+        try {
+          const res = await waitReuse(job, R);
+          outcome[job._fi] = res === "SUCCESS" ? "SUCCESS" : res;
+          flowStep(target, job._fi, res === "SUCCESS" ? "reuse" : "bad");
+          if (res !== "SUCCESS" && stopFail) { log(`[${R.name}] 复用结果失败即停：${disp(job.name)} = ${res}`, "bad"); break; }
+        } catch (e) {
+          outcome[job._fi] = "错误：" + e.message;
+          flowStep(target, job._fi, "bad");
+          if (stopFail) break;
+        }
+        continue;
+      }
+      flowStep(target, job._fi, "run");
+      try {
+        const res = await runJobAttempts(job, `[${done}/${flat.length}]`, R);
+        outcome[job._fi] = res;
+        flowStep(target, job._fi, res === "SUCCESS" ? "ok" : "bad");
+        if (res !== "SUCCESS" && stopFail) {
+          log(`[${R.name}] 失败即停：${disp(job.name)} = ${res}，中断后续`, "bad");
+          break;
+        }
+        if (auto === false && s < stages.length - 1) { log(`[${R.name}] 已暂停，手动点下一个`, "warn"); break; }
+      } catch (e) {
+        log(`✖ [${R.name}] ${disp(job.name)}：${e.message}`, "bad");
+        outcome[job._fi] = "错误：" + e.message;
+        job.st = "FAILURE"; render();
+        flowStep(target, job._fi, "bad");
+        if (stopFail) break;
+      }
+    } else {
+      // 并行阶段：同时触发，等全部结束才进下一阶段
+      R.cur = "并行 " + stg.map(j => disp(j.name)).join(" + ");
+      render();
+      const real = stg.filter(j => !j._reuse);
+      const reuseJobs = stg.filter(j => j._reuse);
+      log(`▶ [${R.name} 阶段 ${s + 1}] 并行触发 ${real.length} 个：${real.map(j => disp(j.name)).join("、")}` +
+          (reuseJobs.length ? `（${reuseJobs.map(j => disp(j.name)).join("、")} 复用不重复构建）` : ""), "acc");
+      stg.forEach(job => flowStep(target, job._fi, "run"));
+      const results = await Promise.all(stg.map(async job => {
+        if (job._reuse) {
+          log(`♻ [${R.name}] ${disp(job.name)} 与「${job._reuse}」重复，等待复用其结果…`, "dim");
+          try { return await waitReuse(job, R); }
+          catch (e) { return "错误：" + e.message; }
+        }
+        try { return await runJobAttempts(job, `∥${disp(job.name)}`, R); }
+        catch (e) { log(`✖ [${R.name}] ${disp(job.name)}：${e.message}`, "bad"); return "错误：" + e.message; }
+      }));
+      stg.forEach((job, k) => {
+        outcome[job._fi] = results[k];
+        flowStep(target, job._fi, results[k] === "SUCCESS" ? (job._reuse ? "reuse" : "ok") : "bad");
+      });
+      const bad = results.filter(r => r !== "SUCCESS").length;
+      if (bad && stopFail) { log(`[${R.name}] 阶段 ${s + 1} 有 ${bad} 个失败，失败即停`, "bad"); break; }
+      if (auto === false && s < stages.length - 1) { log(`[${R.name}] 已暂停，手动点下一个`, "warn"); break; }
+    }
+    R.el = Math.round((Date.now() - t0) / 1000) + "s";
+    render();
+  }
+  finalizeFlow(target);
+
+  // 进度总结：每个任务 成功/失败/没跑到，一眼看清完成到哪
+  const okN = flat.filter(j => outcome[j._fi] === "SUCCESS").length;
+  log(`━━━ [${R.name}] 执行结束：${okN}/${flat.length} 成功 ━━━`,
+      okN === flat.length ? "acc" : "bad");
+  flat.forEach(j => {
+    const o = outcome[j._fi];
+    if (o === "SUCCESS") log(`    ✓ ${disp(j.name)}`, "ok");
+    else if (o) log(`    ✗ ${disp(j.name)} —— ${o}`, "bad");
+    else log(`    － ${disp(j.name)}（未执行：前面中断了）`, "warn");
+  });
+
+  R.running = false; R.paused = false;
+  R.cur = `结束 ${okN}/${flat.length}`;
+  R.el = Math.round((Date.now() - t0) / 1000) + "s";
+  updateRunBar();
+  render();                 // 列表页/编辑页立即回空闲态
+  loadNodes(true);          // 构建可能改了节点状态，立刻刷一次状态点
+  startNodePoll();          // 回到常规轮询节奏
+}
+
+/* ---------------- 事件 ---------------- */
+// 真实 form 提交：浏览器才会弹「保存密码」
+$("#authForm").addEventListener("submit", doAuth);
+$("#ab").onkeydown = e => { if (e.key === "Enter") { saveBase(); } };
+$("#aStatus").onclick = () => {
+  // 点「未登录」这行状态就展开/收起 Jenkins 地址设置
+  const box = $("#baseEdit");
+  const open = box.style.display !== "none";
+  box.style.display = open ? "none" : "block";
+  if (!open) { $("#ab").value = state.base; $("#ab").focus(); }
+};
+
+$("#btnSet").onclick = () => openSet("jk");
+$("#btnSet2").onclick = () => openSet("jk");
+$("#btnCloseSet").onclick = () => $("#setMask").classList.remove("show");
+$$(".tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$("#btnSaveJk").onclick = () => saveJk(false);
+$("#btnTestJk").onclick = () => saveJk(true);
+$("#btnLogout").onclick = logout;
+$("#btnOut").onclick = logout;
+
+$("#btnConn").onclick = connect;
+$("#btnLogFold").onclick = () => {
+  const folded = $("#log").classList.toggle("fold");
+  $("#btnLogFold").textContent = folded ? "▾ 展开日志" : "▴ 收起日志";
+};
+$("#btnAdd").onclick = () => {
+  const n = $("#newJob").value.trim();
+  if (!n) return;
+  $("#newJob").value = "";
+  addJobByName(n);          // 叶子名会先解析成完整 path（含文件夹）
+};
+/* ---- 添加任务：自绘下拉建议（深色，替代浏览器 datalist 白底列表） ---- */
+let suggIdx = -1, suggItems = [];
+function suggClose() { const b = $("#suggBox"); if (b) b.style.display = "none"; suggIdx = -1; }
+function suggDot(job) {
+  const c = (job && job.color) || "";
+  if (c.includes("_anime")) return "run";
+  if (c === "blue") return "ok";
+  if (c === "red") return "bad";
+  if (c === "yellow") return "un";
+  return "off";
+}
+function suggRender(q) {
+  const b = $("#suggBox");
+  if (!b) return;
+  const ir = $("#newJob").getBoundingClientRect();
+  b.style.left = ir.left + "px";
+  b.style.top = (ir.bottom + 4) + "px";
+  b.style.width = Math.max(ir.width, 340) + "px";
+  suggItems = []; suggIdx = -1;
+  const kw = (q || "").toLowerCase().trim();
+  const words = kw ? kw.split(/\s+/) : [];
+  const html = [];
+  const addRow = (dot, path, leaf, val) => {
+    suggItems.push(val);
+    html.push(`<div class="sugg-item" data-v="${esc(val)}"><span class="dot ${dot}"></span><span class="path">${esc(path)}</span>${leaf && leaf !== path ? `<span class="leaf">${esc(leaf)}</span>` : ""}</div>`);
+  };
+  state.projects.filter(p => p.id !== state.curProj && (!kw || p.name.toLowerCase().includes(kw)))
+    .forEach(p => addRow("proj", "▸ 子项目：" + p.name, "执行时展开", p.name));
+  b.innerHTML = (suggItems.length ? html.join("") : `<div class="sugg-empty">没有匹配的项目</div>`)
+    + `<div class="sugg-hint">↑↓ 选择 · Enter 嵌入子项目 · Esc 关闭 · 直接敲 job 名回车也照常加入</div>`;
+  b.style.display = "block";
+  $$("#suggBox .sugg-item").forEach(el => {
+    el.addEventListener("mousedown", e => { e.preventDefault(); suggPick(el.dataset.v); });
+  });
+}
+function suggPick(v) {
+  suggClose();
+  $("#newJob").value = v;
+  $("#btnAdd").click();
+}
+function suggMove(d) {
+  const els = $$("#suggBox .sugg-item");
+  if (!els.length) return;
+  suggIdx = (suggIdx + d + els.length) % els.length;
+  els.forEach((el, i) => el.classList.toggle("act", i === suggIdx));
+  els[suggIdx].scrollIntoView({ block: "nearest" });
+}
+$("#newJob").addEventListener("input", () => suggRender($("#newJob").value));
+$("#newJob").addEventListener("focus", () => suggRender($("#newJob").value));
+$("#newJob").addEventListener("blur", () => setTimeout(suggClose, 150));
+$("#newJob").onkeydown = e => {
+  const open = $("#suggBox").style.display !== "none";
+  if (e.key === "ArrowDown" && open) { e.preventDefault(); suggMove(1); return; }
+  if (e.key === "ArrowUp" && open) { e.preventDefault(); suggMove(-1); return; }
+  if (e.key === "Escape") { suggClose(); return; }
+  if (e.key === "Enter") {
+    if (open && suggIdx >= 0) { e.preventDefault(); suggPick(suggItems[suggIdx]); return; }
+    $("#btnAdd").click();
+  }
+};
+$("#btnRefresh").onclick = refresh;
+$("#nodeFilter").oninput = () => {
+  const has = !!($("#nodeFilter").value || "").trim();
+  $("#btnNodeClear").style.display = has ? "" : "none";
+  renderNodes();
+};
+$("#btnNodeClear").onclick = () => {
+  $("#nodeFilter").value = "";
+  $("#btnNodeClear").style.display = "none";
+  renderNodes();
+  $("#nodeFilter").focus();
+};
+$("#btnNodeReload").onclick = () => loadNodes();
+$("#btnDiscover").onclick = () => loadNodes();
+$("#btnPreset").onclick = () => {
+  const c = ensureProj();
+  c.items = ["hip-ds", "hip-dc", "hip-as", "hip-ac"].map(n => newItem(n));
+  render(); pushProfile(); refresh();
+};
+
+/* ---------------- 皮肤切换（随系统 / 浅色 / 深色） ---------------- */
+const THEME_MODES = ["auto", "light", "dark"];
+const THEME_LABELS = { auto: "🌓 随系统", light: "☀ 浅色", dark: "🌙 深色" };
+const sysLightMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+function applyTheme(mode) {
+  mode = THEME_MODES.includes(mode) ? mode : "auto";
+  try { localStorage.setItem("hip_theme", mode); } catch (e) {}
+  const eff = mode === "auto" ? (sysLightMQ && sysLightMQ.matches ? "light" : "dark") : mode;
+  document.documentElement.setAttribute("data-theme", eff);
+  if ($("#btnTheme")) $("#btnTheme").textContent = THEME_LABELS[mode];
+}
+applyTheme((() => { try { return localStorage.getItem("hip_theme") || "auto"; } catch (e) { return "auto"; } })());
+if (sysLightMQ) {
+  const onSys = () => {
+    try { if ((localStorage.getItem("hip_theme") || "auto") === "auto") applyTheme("auto"); } catch (e) {}
+  };
+  if (sysLightMQ.addEventListener) sysLightMQ.addEventListener("change", onSys);
+  else if (sysLightMQ.addListener) sysLightMQ.addListener(onSys);
+}
+$("#btnTheme").onclick = () => {
+  let cur = "auto";
+  try { cur = localStorage.getItem("hip_theme") || "auto"; } catch (e) {}
+  applyTheme(THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length]);
+};
+
+/* ---------------- AI 对话构建（支持多会话） ---------------- */
+const AI_WELCOME = "你好！当前支持两个 Skill（AI 仅做路由分析与执行）：\n• 创建项目：如「创建项目 叫 测试发布，包含 cf-cfusion 和 cf-adapter-test」\n• 构建项目：如「构建 双通道药品」或「智能构建 医技预约」";
+let aiConvs = [];
+let aiCurId = null;
+
+function aiStoreKey() { return "hip_ai_convs_" + (state.user || "anon"); }
+function aiSaveConvs() {
+  try {
+    const trimmed = aiConvs.slice(0, 20).map(c => ({ ...c, messages: (c.messages || []).slice(-40) }));
+    localStorage.setItem(aiStoreKey(), JSON.stringify({ cur: aiCurId, list: trimmed }));
+  } catch (e) {}
+}
+function aiLoadConvs() {
+  if (aiConvs.length) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(aiStoreKey()) || "null");
+    if (raw && Array.isArray(raw.list) && raw.list.length) {
+      aiConvs = raw.list;
+      aiCurId = raw.cur && aiConvs.some(c => c.id === raw.cur) ? raw.cur : aiConvs[0].id;
+      return;
+    }
+  } catch (e) {}
+  aiNewConv(true);
+}
+function aiCurConv() {
+  aiLoadConvs();
+  return aiConvs.find(c => c.id === aiCurId) || aiConvs[0];
+}
+function aiNewConv(silent) {
+  const c = {
+    id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    title: "新对话 " + (aiConvs.length + 1),
+    messages: [{ role: "a", text: AI_WELCOME, actions: [] }],
+  };
+  aiConvs.unshift(c);
+  aiCurId = c.id;
+  aiSaveConvs();
+  if (!silent) {
+    aiRenderConvs();
+    aiRenderMsgs();
+    setTimeout(() => $("#aiInput").focus(), 60);
+  }
+}
+function aiSwitchConv(id) {
+  if (!aiConvs.some(c => c.id === id)) return;
+  aiCurId = id;
+  aiSaveConvs();
+  aiRenderConvs();
+  aiRenderMsgs();
+}
+function aiDelConv(id) {
+  const idx = aiConvs.findIndex(c => c.id === id);
+  if (idx < 0) return;
+  aiConvs.splice(idx, 1);
+  if (!aiConvs.length) { aiNewConv(true); }
+  else if (aiCurId === id) { aiCurId = aiConvs[Math.min(idx, aiConvs.length - 1)].id; }
+  aiSaveConvs();
+  aiRenderConvs();
+  aiRenderMsgs();
+}
+function aiRenderConvs() {
+  const bar = $("#aiConvs");
+  if (!bar) return;
+  bar.innerHTML = aiConvs.map(c =>
+    `<span class="ai-conv${c.id === aiCurId ? " on" : ""}" data-cid="${c.id}" title="${esc(c.title)}">` +
+    `<span class="t">${esc(c.title)}</span><span class="x" data-cdel="${c.id}" title="关闭此对话">×</span></span>`
+  ).join("");
+  bar.querySelectorAll(".ai-conv").forEach(el => {
+    el.onclick = e => {
+      const del = e.target.closest("[data-cdel]");
+      if (del) { e.stopPropagation(); aiDelConv(del.dataset.cdel); return; }
+      aiSwitchConv(el.dataset.cid);
+    };
+  });
+}
+function aiRenderMsgs() {
+  const box = $("#aiMsgs");
+  box.innerHTML = "";
+  const conv = aiCurConv();
+  (conv.messages || []).forEach(m => aiRenderMsgEl(m, true));
+  box.scrollTop = box.scrollHeight;
+}
+function aiToggle(force) {
+  const d = $("#aiDrawer");
+  const open = typeof force === "boolean" ? force : !d.classList.contains("open");
+  d.classList.toggle("open", open);
+  d.setAttribute("aria-hidden", open ? "false" : "true");
+  if (open) {
+    aiLoadConvs();
+    aiRenderConvs();
+    aiRenderMsgs();
+    loadAiConfig();
+    setTimeout(() => $("#aiInput").focus(), 120);
+  }
+}
+async function loadAiConfig() {
+  try {
+    const c = await api("/api/ai/config");
+    if ($("#aiUrl")) $("#aiUrl").value = c.url || "";
+    if ($("#aiModel")) $("#aiModel").value = c.model || "";
+    if ($("#aiKey")) $("#aiKey").value = "";
+    if ($("#aiKeyHint")) {
+      $("#aiKeyHint").textContent = c.has_key ? "已配置" : "未配置";
+      $("#aiKeyHint").className = "badge" + (c.has_key ? "" : " warn");
+    }
+    if ($("#aiModeBadge")) {
+      $("#aiModeBadge").textContent = (c.url && c.has_key) ? ("LLM · " + (c.model || "custom")) : "本地智能引擎";
+    }
+  } catch (e) {}
+}
+async function saveAiConfig(clearKey) {
+  $("#aiErr").textContent = "";
+  try {
+    const r = await api("/api/ai/config", {
+      method: "POST",
+      body: JSON.stringify({
+        url: $("#aiUrl").value.trim(),
+        key: clearKey ? "" : $("#aiKey").value.trim(),
+        model: $("#aiModel").value.trim(),
+        clear_key: !!clearKey,
+      }),
+    });
+    if (r.error) { $("#aiErr").textContent = r.error; return; }
+    await loadAiConfig();
+    log(clearKey ? "已清空 AI Key，切回本地智能引擎" : "AI 对话配置已保存", "ok");
+    $("#aiErr").style.color = "var(--ok)";
+    $("#aiErr").textContent = "已保存";
+    setTimeout(() => { $("#aiErr").style.color = ""; $("#aiErr").textContent = ""; }, 1800);
+  } catch (e) { $("#aiErr").textContent = e.message; }
+}
+function aiExecAction(act, btn) {
+  const sk = act && (act.skill || act.type);
+  if (!sk) return;
+  if (sk === "build_project") {
+    if (act.smart) runAllSmart(act.target);
+    else runAll(act.target);
+  } else if (sk === "create_project") {
+    const p = { id: "p" + Date.now().toString(36), name: act.target || "新项目", items: (act.items || []).map(n => newItem(n)) };
+    state.projects.push(p);
+    state.curProj = p.id;
+    render(); pushProfile();
+    log(`🤖 [Skill: create_project] 已创建项目「${p.name}」（${p.items.length} 个节点）`, "ok");
+  }
+  if (btn) {
+    act.executed = true;
+    aiSaveConvs();
+    btn.classList.add("done");
+    btn.disabled = true;
+    if (!btn.textContent.includes("已触发")) btn.textContent += " ✓已触发";
+  }
+}
+function aiRenderMsgEl(m, replay) {
+  const box = $("#aiMsgs");
+  const el = document.createElement("div");
+  el.className = "ai-msg " + m.role;
+  el.textContent = m.text;
+  if (m.note) {
+    const nt = document.createElement("div");
+    nt.className = "ai-note";
+    nt.textContent = "⚠ " + m.note;
+    el.appendChild(nt);
+  }
+  if (m.actions && m.actions.length) {
+    const bar = document.createElement("div");
+    bar.className = "ai-acts";
+    m.actions.forEach(act => {
+      const b = document.createElement("button");
+      const sk = act.skill || act.type;
+      b.className = "ai-act" + (sk === "build_project" ? " go" : "");
+      b.textContent = (act.label || act.target) + (act.executed ? " ✓已触发" : "");
+      if (act.executed) { b.classList.add("done"); b.disabled = true; }
+      b.onclick = () => aiExecAction(act, b);
+      bar.appendChild(b);
+      if (!replay && act.auto && !act.executed) aiExecAction(act, b);
+    });
+    el.appendChild(bar);
+  }
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+}
+function aiAppendMsg(role, text, actions, note) {
+  const conv = aiCurConv();
+  const m = { role, text, actions: actions || [], note: note || "" };
+  conv.messages.push(m);
+  if (role === "u" && conv.title.startsWith("新对话")) {
+    conv.title = text.replace(/\s+/g, " ").slice(0, 14) + (text.length > 14 ? "…" : "");
+    aiRenderConvs();
+  }
+  aiSaveConvs();
+  aiRenderMsgEl(m, false);
+}
+async function aiSend(textOverride) {
+  const inp = $("#aiInput");
+  const msg = (typeof textOverride === "string" ? textOverride : inp.value).trim();
+  if (!msg) return;
+  if (typeof textOverride !== "string") inp.value = "";
+  const conv = aiCurConv();
+  const hist = (conv.messages || []).slice(-6).map(m => ({
+    role: m.role === "u" ? "user" : "assistant",
+    content: m.text || "",
+  }));
+  aiAppendMsg("u", msg);
+
+  const ctx = {
+    projects: state.projects.map(p => ({ id: p.id, name: p.name, count: expandPlanV(p.id).length })),
+    nodes: state.nodes.map(n => ({ name: n.name, folder: n.folder || "", status: nodeStatusText(n, n._dot) })),
+    running: runningPids().map(pid => {
+      const r = Rof(pid);
+      return { pid, name: r.name, cur: r.cur, el: r.el, paused: !!r.paused };
+    }),
+  };
+  $("#btnAiSend").disabled = true;
+  try {
+    const res = await api("/api/ai/chat", {
+      method: "POST",
+      body: JSON.stringify({ message: msg, history: hist, context: ctx }),
+    });
+    if (res.mode && $("#aiModeBadge")) {
+      $("#aiModeBadge").textContent = res.mode === "local" ? "本地智能引擎" : res.mode;
+    }
+    aiAppendMsg("a", res.reply || "已处理", res.actions || [], res.note);
+  } catch (e) {
+    aiAppendMsg("a", "请求失败：" + e.message, []);
+  } finally {
+    $("#btnAiSend").disabled = false;
+  }
+}
+$("#btnAiChat").onclick = () => aiToggle();
+$("#btnAiNew").onclick = () => aiNewConv();
+$("#btnAiClose").onclick = () => aiToggle(false);
+$("#btnAiSet").onclick = () => openSet("ai");
+$("#btnSaveAi").onclick = () => saveAiConfig(false);
+$("#btnClearAiKey").onclick = () => saveAiConfig(true);
+$("#btnAiSend").onclick = () => aiSend();
+$("#aiInput").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiSend(); }
+};
+$$(".ai-chip").forEach(ch => {
+  ch.onclick = () => {
+    if (ch.dataset.fill) {
+      $("#aiInput").value = ch.dataset.fill;
+      $("#aiInput").focus();
+    } else if (ch.dataset.q) {
+      aiSend(ch.dataset.q);
+    }
+  };
+});
+$("#btnRunAll").onclick = () => runAll();
+$("#btnStop").onclick = () => projStop(state.curProj);
+
+/* ⏸ 暂停 / ▶ 继续：当前任务跑完后挂起，下一阶段不再自动开始（按项目独立） */
+function togglePause(pid) {
+  const R = Rof(pid);
+  if (!R || !R.running) return;
+  R.paused = !R.paused;
+  updateRunBar(); renderProjListIfVisible(); render();
+  if (R.paused) {
+    log(`[${R.name}] ⏸ 已暂停：正在跑的任务会跑完，之后挂起等待「继续」`, "warn");
+  } else {
+    log(`[${R.name}] ▶ 继续：接着跑剩余阶段`, "acc");
+  }
+}
+$("#btnPause").onclick = () => togglePause(state.curProj);
+$("#btnClearLog").onclick = clearLog;
+
+/* ---------------- 项目操作（编辑页按钮与列表页行按钮共用） ---------------- */
+function newProjBoxClose() { const b = $("#newProjBox"); if (b) b.style.display = "none"; }
+function projNew() {
+  // 浮层输入（不用 prompt——被禁用对话框的浏览器会静默返回 null）
+  const b = $("#newProjBox");
+  const btn = document.querySelector('[data-h="new"]') || $("#btnProjNew");
+  const r = (btn || document.body).getBoundingClientRect();
+  b.style.left = Math.min(r.left, window.innerWidth - 300) + "px";
+  b.style.top = (r.bottom + 4) + "px";
+  b.style.width = "280px";
+  b.innerHTML = `<div style="padding:10px 12px">
+    <div style="font-size:12px;color:#8fa3bf;margin-bottom:8px">新建项目（名字自取，如：医技预约、ibp）</div>
+    <input id="npName" placeholder="项目名称" autocomplete="off"
+      style="width:100%;box-sizing:border-box;margin-bottom:10px;background:#0b0d11;border:1px solid #2b3a52;border-radius:8px;color:#e6edf7;padding:7px 10px;font-size:13px">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="mini" id="npCancel">取消</button>
+      <button class="mini go" id="npOk">创建</button>
+    </div></div>`;
+  b.style.display = "block";
+  const inp = $("#npName");
+  setTimeout(() => inp.focus(), 50);
+  const doNew = () => {
+    const name = (inp.value || "").trim();
+    if (!name) { log("项目名不能为空", "warn"); inp.focus(); return; }
+    newProjBoxClose();
+    const p = { id: "p" + Date.now().toString(36), name, items: [] };
+    state.projects.push(p);
+    state.curProj = p.id; state.view = "edit";
+    log(`已创建项目「${name}」，现在往里面加节点（左侧点节点 / 手动添加 / 嵌入子项目）`, "ok");
+    render(); pushProfile();
+  };
+  $("#npOk").onclick = doNew;
+  $("#npCancel").onclick = newProjBoxClose;
+  inp.onkeydown = e => {
+    if (e.key === "Enter") doNew();
+    if (e.key === "Escape") newProjBoxClose();
+  };
+}
+function delProjById(pid, confirmed) {
+  const c = state.projects.find(x => x.id === pid);
+  if (!c) return;
+  if (!confirmed) {
+    // 需要确认：列表页行进入确认模式（不用 confirm——被禁用对话框的浏览器会静默取消）
+    state.view = "list"; state._delArm = pid;
+    log(`删除项目「${c.name}」：点该行的「✓ 确认删除」完成`, "warn");
+    render(); return;
+  }
+  state.projects = state.projects.filter(p => p.id !== c.id);
+  // 清掉其他项目里对它的引用，并逐个点名（防止下次载入时静默变空）
+  state.projects.forEach(p => {
+    const before = p.items.length;
+    p.items = p.items.filter(it => !(it.t === "proj" && it.id === c.id));
+    if (p.items.length !== before) {
+      log(`项目「${p.name}」里的 ${before - p.items.length} 个对「${c.name}」的嵌入引用已一并移除`, "warn");
+    }
+  });
+  state.curProj = state.projects.length ? state.projects[0].id : null;
+  if (!state.projects.length) {
+    state.projects = [{ id: "p" + Date.now().toString(36), name: "默认项目", items: [] }];
+    state.curProj = state.projects[0].id;
+  }
+  log(`已删除项目「${c.name}」，剩余 ${state.projects.length} 个项目`, "warn");
+  render(); pushProfile();
+}
+$("#btnProjNew").onclick = projNew;
+$("#btnProjDel").onclick = () => { if (curProj()) delProjById(state.curProj); };
+$("#btnBack").onclick = () => {
+  state.view = "list";
+  render();
+};
+$("#projSel").onchange = () => {
+  const was = runningPids().filter(pid => pid !== $("#projSel").value);
+  state.curProj = $("#projSel").value;
+  log(`切换到项目「${curProj().name}」`, "dim");
+  if (was.length) log(`另有 ${was.length} 个项目在后台执行中，不会中断——运行池面板实时更新`, "acc");
+  render(); pushProfile();
+};
+$("#auto").onchange = pushProfile;
+$("#stopfail").onchange = pushProfile;
+$("#logJob").onchange = () => {
+  const n = $("#logJob").value;
+  const j = state.jobs.find(x => x.name === n);
+  if (j) openLog(j);
+};
+$("#setMask").onclick = e => { if (e.target.id === "setMask") $("#setMask").classList.remove("show"); };
+$("#authMask").onclick = e => { if (e.target.id === "authMask" && loggedIn) $("#authMask").classList.remove("show"); };
+
+/* ---------------- 初始化 ---------------- */
+render();
+log("控制台就绪。", "dim");
+/* ---------------- dock 面板系统：拖拽换位 / 分隔条拉伸 / 折叠，布局持久化 ---------------- */
+const DOCK_KEY = "hip_dock_v1";
+function dockSave() {
+  const order = {}, fold = {};
+  $$(".dock-slot[data-slot]").forEach(s => {
+    if (!["L", "T", "B"].includes(s.dataset.slot)) return;
+    const p = s.querySelector(".dock-panel");
+    if (p) order[s.dataset.slot] = p.dataset.p;
+  });
+  $$(".dock-panel").forEach(p => fold[p.dataset.p] = p.classList.contains("fold"));
+  const cs = getComputedStyle(document.documentElement);
+  localStorage.setItem(DOCK_KEY, JSON.stringify({
+    cols: (cs.getPropertyValue("--dockcols") || "").trim() || "360px",
+    r1: (cs.getPropertyValue("--dockr1") || "").trim() || "1.25fr",
+    r2: (cs.getPropertyValue("--dockr2") || "").trim() || ".75fr",
+    order, fold
+  }));
+}
+function dockLoad() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(DOCK_KEY) || "null"); } catch (e) {}
+  if (!d) return;
+  const rs = document.documentElement.style;
+  if (d.cols) rs.setProperty("--dockcols", d.cols);
+  if (d.r1) rs.setProperty("--dockr1", d.r1);
+  if (d.r2) rs.setProperty("--dockr2", d.r2);
+  (d.order && Object.entries(d.order) || []).forEach(([slot, pn]) => {
+    const p = document.querySelector(`.dock-panel[data-p="${pn}"]`);
+    const s = document.querySelector(`.dock-slot[data-slot="${slot}"]`);
+    if (p && s) s.appendChild(p);
+  });
+  (d.fold && Object.entries(d.fold) || []).forEach(([pn, f]) => {
+    const p = document.querySelector(`.dock-panel[data-p="${pn}"]`);
+    if (p && f) { p.classList.add("fold"); const b = p.querySelector(".dh-f"); if (b) b.textContent = "▸"; }
+  });
+}
+function initDock() {
+  // 默认停靠：无存档时把面板放进槽位（nodes 左列 / proj 右上 / log 右下）
+  const def = { L: "nodes", T: "proj", B: "log" };
+  Object.entries(def).forEach(([slot, pn]) => {
+    const p = document.querySelector(`.dock-panel[data-p="${pn}"]`);
+    const s = document.querySelector(`.dock-slot[data-slot="${slot}"]`);
+    if (p && s && !s.querySelector(".dock-panel")) s.appendChild(p);
+  });
+  dockLoad();
+  const mainEl = $("#dock"), V = $("#dockV"), H = $("#dockH");
+  let drag = null;
+  const setV = x => {
+    const r = mainEl.getBoundingClientRect();
+    const w = Math.min(Math.max(Math.round(x - r.left - 6), 240), Math.round(r.width * .62));
+    document.documentElement.style.setProperty("--dockcols", w + "px");
+  };
+  const setH = y => {
+    const r = mainEl.getBoundingClientRect();
+    const fr = Math.min(.88, Math.max(.12, (y - r.top - 6) / (r.height - 18)));
+    const rs = document.documentElement.style;
+    rs.setProperty("--dockr1", fr.toFixed(3) + "fr");
+    rs.setProperty("--dockr2", (1 - fr).toFixed(3) + "fr");
+  };
+  V.onmousedown = e => { drag = { v: 1 }; V.classList.add("on"); setV(e.clientX); e.preventDefault(); };
+  H.onmousedown = e => { drag = { h: 1 }; H.classList.add("on"); setH(e.clientY); e.preventDefault(); };
+  window.addEventListener("mousemove", e => { if (drag) { drag.v ? setV(e.clientX) : setH(e.clientY); } });
+  window.addEventListener("mouseup", () => {
+    if (!drag) return;
+    drag = null; V.classList.remove("on"); H.classList.remove("on"); dockSave();
+  });
+  // 折叠 / 展开
+  $$(".dh-f").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const p = b.closest(".dock-panel");
+    const f = p.classList.toggle("fold");
+    b.textContent = f ? "▸" : "▾";
+    dockSave();
+  });
+  // 标题栏拖拽：把面板拖到另一面板上 = 互换停靠槽位
+  $$(".dock-h").forEach(h => {
+    h.addEventListener("dragstart", e => {
+      e.dataTransfer.setData("text/dock", h.closest(".dock-panel").dataset.p);
+      e.dataTransfer.effectAllowed = "move";
+      h.closest(".dock-panel").classList.add("ghost");
+    });
+    h.addEventListener("dragend", () => {
+      h.closest(".dock-panel").classList.remove("ghost");
+      $$(".dock-panel").forEach(p => p.classList.remove("drop-hint"));
+    });
+  });
+  $$(".dock-panel").forEach(p => {
+    p.addEventListener("dragover", e => {
+      if ([...e.dataTransfer.types].includes("text/dock")) { e.preventDefault(); p.classList.add("drop-hint"); }
+    });
+    p.addEventListener("dragleave", () => p.classList.remove("drop-hint"));
+    p.addEventListener("drop", e => {
+      e.preventDefault(); p.classList.remove("drop-hint");
+      const src = e.dataTransfer.getData("text/dock"), dst = p.dataset.p;
+      if (!src || src === dst) return;
+      const sp = document.querySelector(`.dock-panel[data-p="${src}"]`);
+      const sSlot = sp && sp.closest(".dock-slot"), dSlot = p.closest(".dock-slot");
+      if (!sSlot || !dSlot) return;
+      dSlot.appendChild(sp); sSlot.appendChild(p);
+      log(`面板「${src}」与「${dst}」已互换位置`, "dim");
+      dockSave();
+    });
+  });
+}
+initDock();
+boot();</script>
+</body>
+</html>

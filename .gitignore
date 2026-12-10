@@ -1,0 +1,13 @@
+# 运行时数据与凭据（严禁提交）
+data/
+data_e2e/
+
+# 日志与截图
+*.log
+*.png
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
